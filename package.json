@@ -3,10 +3,10 @@
   "displayName": "pLang",
   "description": "pLang language extension — IntelliSense, debugging and code browsing for the pLang programming language, modeled after Microsoft's vscode-cpptools.",
   "version": "1.0.0",
-  "publisher": "plang",
+  "publisher": "ieshishinjin",
   "icon": "assets/plang.png",
   "readme": "README.md",
-  "license": "MIT",
+  "license": "AGPL-3.0",
   "author": "pLang",
   "engines": {
     "vscode": "^1.80.0"
