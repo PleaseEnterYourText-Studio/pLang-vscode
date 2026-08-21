@@ -1,8 +1,10 @@
 'use strict';
 
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { DebugType } from '../constants';
 import { expandVariablesInObject } from '../expand';
+import { getWorkspaceFolder } from '../common';
 
 /**
  * 调试配置提供器 —— 对应 cpptools 的 Debugger/configurationProvider.ts。
@@ -25,7 +27,7 @@ export class PlangDebugConfigurationProvider implements vscode.DebugConfiguratio
         }
         if (config.request === 'launch') {
             if (!config.program) {
-                config.program = folder ? '${workspaceFolder}/a.out' : 'a.out';
+                config.program = defaultProgramPath(folder);
             }
             if (!config.cwd) {
                 config.cwd = folder ? '${workspaceFolder}' : undefined;
@@ -37,4 +39,16 @@ export class PlangDebugConfigurationProvider implements vscode.DebugConfiguratio
         // 显式展开 ${workspaceFolder} / ${env:...} 等变量
         return expandVariablesInObject(config, folder);
     }
+}
+
+/** 无工作区（单文件模式）时，从活动 pLang 文件目录推断默认程序路径 */
+function defaultProgramPath(folder: vscode.WorkspaceFolder | undefined): string {
+    if (folder) {
+        return '${workspaceFolder}/a.out';
+    }
+    const doc = vscode.window.activeTextEditor?.document;
+    if (doc && doc.languageId === 'plang') {
+        return path.join(path.dirname(doc.fileName), 'a.out');
+    }
+    return 'a.out';
 }

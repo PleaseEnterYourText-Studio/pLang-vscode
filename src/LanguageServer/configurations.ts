@@ -117,6 +117,7 @@ export interface PlangConfiguration {
     optimizationLevel?: string;
     compileCommands?: string;
     intelliSenseEngine?: string;
+    console?: string;   // internalConsole / integratedTerminal / externalTerminal
 }
 
 export interface PlangProperties {
@@ -129,8 +130,15 @@ const PropertiesFileName = 'plang_properties.json';
 
 export function getPropertiesUri(folder?: vscode.WorkspaceFolder): vscode.Uri | undefined {
     const ws = folder ?? getWorkspaceFolder();
-    if (!ws) return undefined;
-    return vscode.Uri.joinPath(ws.uri, '.vscode', PropertiesFileName);
+    if (ws) {
+        return vscode.Uri.joinPath(ws.uri, '.vscode', PropertiesFileName);
+    }
+    // 无工作区文件夹（单文件模式）：从活动 pLang 文件所在目录向上查找 .vscode/
+    const doc = vscode.window.activeTextEditor?.document;
+    if (doc && doc.languageId === 'plang') {
+        return vscode.Uri.joinPath(vscode.Uri.file(path.dirname(doc.fileName)), '.vscode', PropertiesFileName);
+    }
+    return undefined;
 }
 
 export function getPlangProperties(folder?: vscode.WorkspaceFolder): PlangProperties | undefined {
