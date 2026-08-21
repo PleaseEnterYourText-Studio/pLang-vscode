@@ -1350,103 +1350,103 @@
     "commands": [
       {
         "command": "plang.ConfigurationSelect",
-        "title": "%c_cpp.command.configurationSelect.title%",
+        "title": "pLang: 选择配置",
         "category": "pLang"
       },
       {
         "command": "plang.ConfigurationProviderSelect",
-        "title": "%c_cpp.command.configurationProviderSelect.title%",
+        "title": "pLang: 选择配置提供程序",
         "category": "pLang"
       },
       {
         "command": "plang.ConfigurationEditJSON",
-        "title": "%c_cpp.command.configurationEditJSON.title%",
+        "title": "pLang: 编辑配置 (JSON)",
         "category": "pLang"
       },
       {
         "command": "plang.ConfigurationEditUI",
-        "title": "%c_cpp.command.configurationEditUI.title%",
+        "title": "pLang: 编辑配置 (UI)",
         "category": "pLang"
       },
       {
         "command": "plang.SelectIntelliSenseConfiguration",
-        "title": "%c_cpp.command.selectIntelliSenseConfiguration.title%",
+        "title": "pLang: 选择 IntelliSense 配置",
         "category": "pLang"
       },
       {
         "command": "plang.InstallCompiler",
-        "title": "%c_cpp.command.installCompiler.title%",
+        "title": "pLang: 安装编译器",
         "category": "pLang"
       },
       {
         "command": "plang.RescanCompilers",
-        "title": "%c_cpp.command.rescanCompilers.title%",
+        "title": "pLang: 重新扫描编译器",
         "category": "pLang"
       },
       {
         "command": "plang.SwitchHeaderSource",
-        "title": "%c_cpp.command.switchHeaderSource.title%",
+        "title": "pLang: 切换头/源文件",
         "category": "pLang"
       },
       {
         "command": "plang.EnableErrorSquiggles",
-        "title": "%c_cpp.command.enableErrorSquiggles.title%",
+        "title": "pLang: 启用错误波浪线",
         "category": "pLang"
       },
       {
         "command": "plang.DisableErrorSquiggles",
-        "title": "%c_cpp.command.disableErrorSquiggles.title%",
+        "title": "pLang: 禁用错误波浪线",
         "category": "pLang"
       },
       {
         "command": "plang.ToggleDimInactiveRegions",
-        "title": "%c_cpp.command.toggleDimInactiveRegions.title%",
+        "title": "pLang: 切换非活动区域变暗",
         "category": "pLang"
       },
       {
         "command": "plang.ResetDatabase",
-        "title": "%c_cpp.command.resetDatabase.title%",
+        "title": "pLang: 重置数据库",
         "category": "pLang"
       },
       {
         "command": "plang.TakeSurvey",
-        "title": "%c_cpp.command.takeSurvey.title%",
+        "title": "pLang: 填写调查",
         "category": "pLang"
       },
       {
         "command": "plang.RestartIntelliSenseForFile",
-        "title": "%c_cpp.command.restartIntelliSenseForFile.title%",
+        "title": "pLang: 重新分析当前文件",
         "category": "pLang"
       },
       {
         "command": "plang.LogDiagnostics",
-        "title": "%c_cpp.command.logDiagnostics.title%",
+        "title": "pLang: 记录诊断信息",
         "category": "pLang"
       },
       {
         "command": "plang.RescanWorkspace",
-        "title": "%c_cpp.command.rescanWorkspace.title%",
+        "title": "pLang: 重新扫描工作区",
         "category": "pLang"
       },
       {
         "command": "plang.VcpkgClipboardInstallSuggested",
-        "title": "%c_cpp.command.vcpkgClipboardInstallSuggested.title%",
+        "title": "pLang: 从剪贴板安装 vcpkg 包",
         "category": "pLang"
       },
       {
         "command": "plang.VcpkgOnlineHelpSuggested",
-        "title": "%c_cpp.command.vcpkgOnlineHelpSuggested.title%",
+        "title": "pLang: vcpkg 在线帮助",
         "category": "pLang"
       },
       {
         "command": "plang.GenerateEditorConfig",
-        "title": "%c_cpp.command.generateEditorConfig.title%",
+        "title": "pLang: 生成 .editorconfig",
         "category": "pLang"
       },
       {
         "command": "plang.referencesViewGroupByType",
         "category": "pLang",
-        "title": "%c_cpp.command.referencesViewGroupByType.title%",
+        "title": "pLang: 按类型分组引用",
         "icon": {
           "light": "assets/ref-group-by-type-light.svg",
           "dark": "assets/ref-group-by-type-dark.svg"
@@ -1455,7 +1455,7 @@
       {
         "command": "plang.referencesViewUngroupByType",
         "category": "pLang",
-        "title": "%c_cpp.command.referencesViewUngroupByType.title%",
+        "title": "pLang: 取消按类型分组引用",
         "icon": {
           "light": "assets/ref-ungroup-by-type-light.svg",
           "dark": "assets/ref-ungroup-by-type-dark.svg"
@@ -1463,115 +1463,115 @@
       },
       {
         "command": "plang.GoToNextDirectiveInGroup",
-        "title": "%c_cpp.command.GoToNextDirectiveInGroup.title%",
+        "title": "pLang: 转到下一指令",
         "category": "pLang"
       },
       {
         "command": "plang.GoToPrevDirectiveInGroup",
-        "title": "%c_cpp.command.GoToPrevDirectiveInGroup.title%",
+        "title": "pLang: 转到上一指令",
         "category": "pLang"
       },
       {
         "command": "plang.CreateDeclarationOrDefinition",
-        "title": "%c_cpp.command.CreateDeclarationOrDefinition.title%",
+        "title": "pLang: 创建声明或定义",
         "category": "pLang"
       },
       {
         "command": "plang.RunCodeAnalysisOnActiveFile",
-        "title": "%c_cpp.command.RunCodeAnalysisOnActiveFile.title%",
+        "title": "pLang: 分析当前文件",
         "category": "pLang"
       },
       {
         "command": "plang.RunCodeAnalysisOnOpenFiles",
-        "title": "%c_cpp.command.RunCodeAnalysisOnOpenFiles.title%",
+        "title": "pLang: 分析已打开文件",
         "category": "pLang"
       },
       {
         "command": "plang.RunCodeAnalysisOnAllFiles",
-        "title": "%c_cpp.command.RunCodeAnalysisOnAllFiles.title%",
+        "title": "pLang: 分析所有文件",
         "category": "pLang"
       },
       {
         "command": "plang.RemoveAllCodeAnalysisProblems",
-        "title": "%c_cpp.command.RemoveAllCodeAnalysisProblems.title%",
+        "title": "pLang: 清除代码分析问题",
         "category": "pLang"
       },
       {
         "command": "plang.BuildAndDebugFile",
-        "title": "%c_cpp.command.BuildAndDebugFile.title%",
+        "title": "pLang: 构建并调试文件",
         "category": "pLang",
         "icon": "$(debug-alt)"
       },
       {
         "command": "plang.BuildAndRunFile",
-        "title": "%c_cpp.command.BuildAndRunFile.title%",
+        "title": "pLang: 构建并运行文件",
         "category": "pLang",
         "icon": "$(run)"
       },
       {
         "command": "plang.SetVsDeveloperEnvironment",
-        "title": "%c_cpp.command.SetVsDeveloperEnvironment.title%",
+        "title": "pLang: 设置 VS 开发环境",
         "category": "pLang"
       },
       {
         "command": "plang.ClearVsDeveloperEnvironment",
-        "title": "%c_cpp.command.ClearVsDeveloperEnvironment.title%",
+        "title": "pLang: 清除 VS 开发环境",
         "category": "pLang"
       },
       {
         "command": "plang.AddDebugConfiguration",
-        "title": "%c_cpp.command.AddDebugConfiguration.title%",
+        "title": "pLang: 添加调试配置",
         "category": "pLang",
         "icon": "$(debug-configure)"
       },
       {
         "command": "plang.GenerateDoxygenComment",
-        "title": "%c_cpp.command.GenerateDoxygenComment.title%",
+        "title": "pLang: 生成注释",
         "category": "pLang"
       },
       {
         "command": "plang.addSshTarget",
         "category": "pLang",
-        "title": "%c_cpp.command.addSshTarget.title%",
+        "title": "pLang: 添加 SSH 目标",
         "icon": "$(plus)"
       },
       {
         "command": "plang.removeSshTarget",
         "category": "pLang",
-        "title": "%c_cpp.command.removeSshTarget.title%",
+        "title": "pLang: 删除 SSH 目标",
         "icon": "$(remove)"
       },
       {
         "command": "plang.setActiveSshTarget",
         "category": "pLang",
-        "title": "%c_cpp.command.setActiveSshTarget.title%",
+        "title": "pLang: 设置活动 SSH 目标",
         "icon": "$(check)"
       },
       {
         "command": "plang.selectActiveSshTarget",
         "category": "pLang",
-        "title": "%c_cpp.command.selectActiveSshTarget.title%"
+        "title": "pLang: 选择活动 SSH 目标"
       },
       {
         "command": "plang.selectSshTarget",
         "category": "pLang",
-        "title": "%c_cpp.command.selectSshTarget.title%"
+        "title": "pLang: 选择 SSH 目标"
       },
       {
         "command": "plang.activeSshTarget",
         "category": "pLang",
-        "title": "%c_cpp.command.activeSshTarget.title%"
+        "title": "pLang: 活动 SSH 目标"
       },
       {
         "command": "plang.refreshCppSshTargetsView",
         "category": "pLang",
-        "title": "%c_cpp.command.refreshCppSshTargetsView.title%",
+        "title": "pLang: 刷新 SSH 目标",
         "icon": "$(refresh)"
       },
       {
         "command": "plang.sshTerminal",
         "category": "pLang",
-        "title": "%c_cpp.command.sshTerminal.title%",
+        "title": "pLang: SSH 终端",
         "icon": "$(terminal)"
       }
     ],

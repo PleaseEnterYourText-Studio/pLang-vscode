@@ -74,8 +74,19 @@ class PlangDebugConfigurationProvider {
     }
 }
 
+// 对应 cpptools 的 isSourceFile context：右上角运行按钮显示条件
+function updateBuildAndDebugContext() {
+    const editor = vscode.window.activeTextEditor;
+    const isPlang = !!(editor && editor.document.languageId === 'plang');
+    vscode.commands.executeCommand('setContext', 'plang.buildAndDebug.isSourceFile', isPlang);
+}
+
 // 对应 cpptools 的 initialize：注册 factory 与调试相关命令
 async function initialize(context) {
+    // 注册 context 更新（活动编辑器变化时）
+    context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => updateBuildAndDebugContext()));
+    updateBuildAndDebugContext();
+
     const debugProvider = new PlangDebugConfigurationProvider();
 
     disposables.push(vscode.commands.registerTextEditorCommand('plang.BuildAndDebugFile', async (textEditor) => {
