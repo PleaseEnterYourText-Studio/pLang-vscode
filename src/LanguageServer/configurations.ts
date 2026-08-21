@@ -72,6 +72,7 @@ function resolveVariablesPath(p: string): string {
 export function resolveToolchainPath(kind: 'plc' | 'lsp' | 'pdb'): string | undefined {
     // 1. 配置文件
     const configPath = getConfiguredToolPath(kind);
+    logger.debug(`resolveToolchainPath(${kind}): configPath=${configPath} (exec=${configPath ? isExecutable(resolveVariablesPath(configPath)) : false})`);
     if (configPath && isExecutable(resolveVariablesPath(configPath))) return resolveVariablesPath(configPath);
 
     // 2. 环境变量

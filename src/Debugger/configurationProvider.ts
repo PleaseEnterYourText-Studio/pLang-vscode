@@ -2,10 +2,12 @@
 
 import * as vscode from 'vscode';
 import { DebugType } from '../constants';
+import { expandVariablesInObject } from '../expand';
 
 /**
  * 调试配置提供器 —— 对应 cpptools 的 Debugger/configurationProvider.ts。
- * 填充 launch/attach 配置的默认值。
+ * 填充 launch/attach 配置的默认值，并显式展开 ${workspaceFolder} 等变量
+ * （否则变量会原样传给 pdb，导致 CreateTarget 失败）。
  */
 export class PlangDebugConfigurationProvider implements vscode.DebugConfigurationProvider {
     resolveDebugConfiguration(
@@ -32,6 +34,7 @@ export class PlangDebugConfigurationProvider implements vscode.DebugConfiguratio
                 config.args = [];
             }
         }
-        return config;
+        // 显式展开 ${workspaceFolder} / ${env:...} 等变量
+        return expandVariablesInObject(config, folder);
     }
 }

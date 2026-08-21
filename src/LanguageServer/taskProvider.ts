@@ -2,6 +2,7 @@
 
 import * as vscode from 'vscode';
 import * as path from 'path';
+import * as fs from 'fs';
 import { getActivePlangDocument, getWorkspaceFolder, runProcess } from '../common';
 import { resolveToolchainPath } from './configurations';
 import { PlangSettings } from './settings';
@@ -10,6 +11,29 @@ import { Commands, BuildTaskType, DebugType, LanguageId } from '../constants';
 import { registerCommands, CommandInfo } from './ui';
 
 const PlangProblemMatcher = '$plang-gcc-multiline';
+
+/**
+ * 探测标准库所在的项目根（plc 的 PLANG_STD 语义 = 含 std/ 子目录的项目根，
+ * import 解析会拼 `${PLANG_STD}/std/<pkg>/...`）。
+ * bin/plc 自动定位到扩展内置 std/ 时无需此变量，这里作为显式兜底。
+ */
+export function detectStdRoot(plcPath: string): string | undefined {
+    const dir = path.resolve(path.dirname(plcPath));
+    const candidates = [
+        path.join(dir, '..', 'std'),       // pLang/cmake-build-debug/plc → pLang/std
+        path.join(dir, '..', '..', 'std'),  // bin/plc → 扩展根/std（已内置）
+    ];
+    for (const c of candidates) {
+        try {
+            if (fs.existsSync(c) && fs.statSync(c).isDirectory()) {
+                return path.dirname(c); // 项目根（PLANG_STD 语义）
+            }
+        } catch {
+            // 忽略
+        }
+    }
+    return undefined;
+}
 
 // 构建诊断集合（模块级缓存，避免同名重复创建）
 let buildDiagnostics: vscode.DiagnosticCollection | undefined;
@@ -76,7 +100,14 @@ export async function buildFile(document: vscode.TextDocument, outputPath: strin
 
     const folder = getWorkspaceFolder(document.uri);
     logger.info(`building: ${plc} ${args.join(' ')}`);
-    const result = await runProcess(plc, args, folder ? folder.uri.fsPath : undefined);
+    // PLANG_STD：显式指定标准库根目录（plc 按自身路径定位 std，bin/ 内置 plc 需要此变量）
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    const stdRoot = detectStdRoot(plc);
+    if (stdRoot) {
+        env.PLANG_STD = stdRoot;
+        logger.debug(`PLANG_STD=${stdRoot}`);
+    }
+    const result = await runProcess(plc, args, folder ? folder.uri.fsPath : undefined, env);
 
     // 解析输出，写入诊断
     const problems = parseCompilerOutput(result.stdout + result.stderr, folder?.uri.fsPath);

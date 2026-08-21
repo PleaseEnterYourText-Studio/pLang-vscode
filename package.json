@@ -330,17 +330,20 @@
       {
         "command": "plang.buildAndDebugActiveFile",
         "title": "pLang: 生成并调试活动文件",
-        "category": "pLang"
+        "category": "pLang",
+        "icon": "$(debug-alt)"
       },
       {
         "command": "plang.buildActiveFile",
         "title": "pLang: 生成活动文件",
-        "category": "pLang"
+        "category": "pLang",
+        "icon": "$(tools)"
       },
       {
         "command": "plang.runActiveFile",
         "title": "pLang: 运行活动文件",
-        "category": "pLang"
+        "category": "pLang",
+        "icon": "$(run)"
       },
       {
         "command": "plang.editConfigurationsUI",
@@ -482,26 +485,21 @@
       ],
       "editor/title/run": [
         {
-          "command": "plang.runActiveFile",
-          "group": "navigation",
+          "command": "plang.buildAndDebugActiveFile",
+          "group": "navigation@0",
           "when": "plang.isSourceFile"
         },
         {
-          "command": "plang.buildActiveFile",
-          "group": "navigation",
+          "command": "plang.runActiveFile",
+          "group": "navigation@1",
           "when": "plang.isSourceFile"
         }
       ],
       "editor/title": [
         {
-          "command": "plang.buildAndDebugActiveFile",
-          "group": "navigation",
-          "when": "plang.isSourceFile && !plang.debugging"
-        },
-        {
           "command": "plang.buildActiveFile",
           "group": "navigation",
-          "when": "plang.isSourceFile"
+          "when": "plang.isSourceFile && !plang.debugging"
         }
       ],
       "editor/context": [
