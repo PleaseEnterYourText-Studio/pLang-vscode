@@ -1,431 +1,201 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
 'use strict';
 
-import * as fs from 'fs';
-import * as path from 'path';
 import * as vscode from 'vscode';
-import * as nls from 'vscode-nls';
-import * as util from '../common';
-import * as telemetry from '../telemetry';
-import * as config from './configurations';
-import { getLocalizedHtmlPath } from './localization';
+import { getPlangProperties, PlangConfiguration, PlangProperties, setActiveConfigurationName } from './configurations';
+import { writeProperties, defaultProperties } from './configurations';
+import { logger } from '../logger';
 
-nls.config({ messageFormat: nls.MessageFormat.bundle, bundleFormat: nls.BundleFormat.standalone })();
-const localize: nls.LocalizeFunc = nls.loadMessageBundle();
-
-function deepCopy(obj: any) {
-    return JSON.parse(JSON.stringify(obj));
-}
-
-// TODO: share ElementId between SettingsPanel and SettingsApp. Investigate why SettingsApp cannot import/export
-const elementId: { [key: string]: string } = {
-    // Basic settings
-    configName: "configName",
-    configNameInvalid: "configNameInvalid",
-    configSelection: "configSelection",
-    addConfigBtn: "addConfigBtn",
-    addConfigOk: "addConfigOk",
-    addConfigCancel: "addConfigCancel",
-    addConfigName: "addConfigName",
-
-    compilerPath: "compilerPath",
-    compilerPathInvalid: "compilerPathInvalid",
-    knownCompilers: "knownCompilers",
-    compilerArgs: "compilerArgs",
-
-    intelliSenseMode: "intelliSenseMode",
-    intelliSenseModeInvalid: "intelliSenseModeInvalid",
-    includePath: "includePath",
-    includePathInvalid: "includePathInvalid",
-    defines: "defines",
-    cStandard: "cStandard",
-    cppStandard: "cppStandard",
-
-    // Advanced settings
-    windowsSdkVersion: "windowsSdkVersion",
-    macFrameworkPath: "macFrameworkPath",
-    compileCommands: "compileCommands",
-    dotConfig: "dotConfig",
-    mergeConfigurations: "mergeConfigurations",
-    configurationProvider: "configurationProvider",
-    forcedInclude: "forcedInclude",
-    recursiveIncludesPriority: "recursiveIncludes.priority",
-    recursiveIncludesOrder: "recursiveIncludes.order",
-
-    // Browse properties
-    browsePath: "browsePath",
-    limitSymbolsToIncludedHeaders: "limitSymbolsToIncludedHeaders",
-    databaseFilename: "databaseFilename",
-
-    // Other
-    showAdvancedBtn: "showAdvancedBtn"
-};
-
+/**
+ * 配置编辑面板 —— 对应 cpptools 的 settingsPanel（Edit Configurations (UI)）。
+ * 通过 webview 编辑 plang_properties.json 中的配置。
+ */
 export class SettingsPanel {
-    private telemetry: { [key: string]: number } = {};
-    private disposable?: vscode.Disposable;
+    private static current: SettingsPanel | undefined;
+    private readonly panel: vscode.WebviewPanel;
+    private disposables: vscode.Disposable[] = [];
 
-    // Events
-    private settingsPanelActivated = new vscode.EventEmitter<void>();
-    private configValuesChanged = new vscode.EventEmitter<void>();
-    private configSelectionChanged = new vscode.EventEmitter<void>();
-    private addConfigRequested = new vscode.EventEmitter<string>();
-
-    // Configuration data
-    private configValues: config.Configuration = { name: "" };
-    private isIntelliSenseModeDefined: boolean = false;
-    private configIndexSelected: number = 0;
-    private compilerPaths: string[] = [];
-
-    // WebviewPanel objects
-    private panel?: vscode.WebviewPanel;
-    private disposablesPanel?: vscode.Disposable;
-    private static readonly viewType: string = 'settingsPanel';
-    private static readonly title: string = localize("c.cpp.configurations", 'C/C++ Configurations');
-
-    // Used to workaround a VS Code 1.56 regression in which webViewPanel.onDidChangeViewState
-    // gets called before the SettingsApp constructor is finished running.
-    // It repros with a higher probability in cases that cause a slower load,
-    // such as after switching to a Chinese language pack or in the remote scenario.
-    public initialized: boolean = false;
-
-    constructor() {
-        this.disposable = vscode.Disposable.from(
-            this.settingsPanelActivated,
-            this.configValuesChanged,
-            this.configSelectionChanged,
-            this.addConfigRequested
-        );
-    }
-
-    public createOrShow(configSelection: string[], activeConfiguration: config.Configuration, errors: config.ConfigurationErrors, viewColumn?: vscode.ViewColumn): void {
-        const column: vscode.ViewColumn | undefined = viewColumn ?? vscode.window.activeTextEditor?.viewColumn;
-
-        // Show existing panel
-        if (this.panel) {
-            this.panel.reveal(column, false);
+    static show(): void {
+        if (SettingsPanel.current) {
+            SettingsPanel.current.panel.reveal(vscode.ViewColumn.One);
             return;
         }
-
-        this.initialized = false;
-
-        // Create new panel
-        this.panel = vscode.window.createWebviewPanel(
-            SettingsPanel.viewType,
-            SettingsPanel.title,
-            column || vscode.ViewColumn.One,
-            {
-                enableCommandUris: true,
-                enableScripts: true,
-                retainContextWhenHidden: true,
-
-                // Restrict the webview to only loading content from these directories
-                localResourceRoots: [
-                    vscode.Uri.file(util.extensionPath),
-                    vscode.Uri.file(path.join(util.extensionPath, 'ui')),
-                    vscode.Uri.file(path.join(util.extensionPath, 'dist', 'ui'))]
-            }
+        const panel = vscode.window.createWebviewPanel(
+            'plangSettings',
+            'pLang 配置 (UI)',
+            vscode.ViewColumn.One,
+            { enableScripts: true, retainContextWhenHidden: true },
         );
+        SettingsPanel.current = new SettingsPanel(panel);
+        panel.onDidDispose(() => {
+            SettingsPanel.current = undefined;
+        });
+    }
 
-        this.panel.iconPath = vscode.Uri.file(util.getExtensionFilePath("LanguageCCPP_color_128x.png"));
-
-        this.disposablesPanel = vscode.Disposable.from(
-            this.panel,
-            this.panel.onDidDispose(this.onPanelDisposed, this),
-            this.panel.onDidChangeViewState(this.onViewStateChanged, this),
-            this.panel.webview.onDidReceiveMessage(this.onMessageReceived, this),
-            vscode.window.onDidChangeWindowState(this.onWindowStateChanged, this)
-        );
-
+    private constructor(panel: vscode.WebviewPanel) {
+        this.panel = panel;
         this.panel.webview.html = this.getHtml();
-
-        this.updateWebview(configSelection, activeConfiguration, errors);
+        this.panel.webview.onDidReceiveMessage(
+            (msg: any) => this.onMessage(msg),
+            undefined,
+            this.disposables,
+        );
+        this.panel.onDidDispose(() => {
+            for (const d of this.disposables) d.dispose();
+        });
+        this.sendConfig();
     }
 
-    public get SettingsPanelActivated(): vscode.Event<void> {
-        return this.settingsPanelActivated.event;
-    }
-
-    public get ConfigValuesChanged(): vscode.Event<void> {
-        return this.configValuesChanged.event;
-    }
-
-    public get ConfigSelectionChanged(): vscode.Event<void> {
-        return this.configSelectionChanged.event;
-    }
-
-    public get AddConfigRequested(): vscode.Event<string> {
-        return this.addConfigRequested.event;
-    }
-
-    public get selectedConfigIndex(): number {
-        return this.configIndexSelected;
-    }
-
-    public set selectedConfigIndex(index: number) {
-        this.configIndexSelected = index;
-    }
-
-    public getLastValuesFromConfigUI(): config.Configuration {
-        return this.configValues;
-    }
-
-    public updateConfigUI(configSelection: string[], configuration: config.Configuration, errors: config.ConfigurationErrors | null): void {
-        if (this.panel) {
-            this.updateWebview(configSelection, configuration, errors);
-        }
-    }
-
-    public setKnownCompilers(knownCompilers?: config.KnownCompiler[], pathSeparator?: string): void {
-        if (knownCompilers && knownCompilers.length) {
-            for (const compiler of knownCompilers) {
-                // Normalize path separators.
-                let path: string = compiler.path;
-                if (pathSeparator === "Forward Slash") {
-                    path = path.replace(/\\/g, '/');
-                } else {
-                    path = path.replace(/\//g, '\\');
-                }
-                // Do not add duplicate paths in case the default compilers for cpp and c are the same.
-                if (this.compilerPaths.indexOf(path) === -1) {
-                    this.compilerPaths.push(path);
-                }
+    private onMessage(msg: any): void {
+        switch (msg?.type) {
+            case 'save': {
+                const props = msg.properties as PlangProperties;
+                writeProperties(props);
+                logger.info('plang_properties.json saved from UI');
+                void vscode.window.showInformationMessage('pLang 配置已保存。');
+                // 保存后重启语言服务使新配置生效
+                void vscode.commands.executeCommand('plang.resetDatabase');
+                break;
             }
-        }
-    }
-
-    public updateErrors(errors: config.ConfigurationErrors): void {
-        if (this.panel) {
-            void this.panel.webview.postMessage({ command: 'updateErrors', errors: errors });
-        }
-    }
-
-    public dispose(): void {
-        // Log any telemetry
-        if (Object.keys(this.telemetry).length) {
-            telemetry.logLanguageServerEvent("ConfigUI", undefined, this.telemetry);
-        }
-
-        // Clean up resources
-        if (this.panel) {
-            this.panel.dispose();
-        }
-
-        if (this.disposable) {
-            this.disposable.dispose();
-        }
-
-        if (this.disposablesPanel) {
-            this.disposablesPanel.dispose();
-        }
-    }
-
-    private onPanelDisposed(): void {
-        if (this.disposablesPanel) {
-            this.disposablesPanel.dispose();
-            this.panel = undefined;
-        }
-    }
-
-    private updateWebview(configSelection: string[], configuration: config.Configuration, errors: config.ConfigurationErrors | null): void {
-        this.configValues = deepCopy(configuration); // Copy configuration values
-        this.isIntelliSenseModeDefined = this.configValues.intelliSenseMode !== undefined;
-        if (this.panel && this.initialized) {
-            void this.panel.webview.postMessage({ command: 'setKnownCompilers', compilers: this.compilerPaths });
-            void this.panel.webview.postMessage({ command: 'updateConfigSelection', selections: configSelection, selectedIndex: this.configIndexSelected });
-            void this.panel.webview.postMessage({ command: 'updateConfig', config: this.configValues });
-            if (errors !== null) {
-                void this.panel.webview.postMessage({ command: 'updateErrors', errors: errors });
+            case 'select': {
+                if (msg.name) {
+                    setActiveConfigurationName(msg.name);
+                    void vscode.commands.executeCommand('plang.resetDatabase');
+                }
+                break;
             }
-        }
-    }
-
-    private onViewStateChanged(e: vscode.WebviewPanelOnDidChangeViewStateEvent): void {
-        if (e.webviewPanel.active) {
-            this.settingsPanelActivated.fire();
-        }
-    }
-
-    private onWindowStateChanged(e: vscode.WindowState): void {
-        if (e.focused) {
-            this.settingsPanelActivated.fire();
-        }
-    }
-
-    private onMessageReceived(message: any): void {
-        if (message === null || message === undefined) {
-            return;
-        }
-        switch (message.command) {
-            case 'change':
-                this.updateConfig(message);
-                break;
-            case 'configSelect':
-                this.configSelect(message.index);
-                break;
-            case 'addConfig':
-                this.addConfig(message.name);
-                break;
-            case 'knownCompilerSelect':
-                this.knownCompilerSelect();
-                break;
-            case "initialized":
-                this.initialized = true;
-                this.settingsPanelActivated.fire();
+            case 'reload':
+                this.sendConfig();
                 break;
         }
     }
 
-    private addConfig(name: string): void {
-        this.addConfigRequested.fire(name);
-        this.logTelemetryForElement(elementId.addConfigName);
-    }
-
-    private configSelect(index: number): void {
-        this.configIndexSelected = index;
-        this.configSelectionChanged.fire();
-        this.logTelemetryForElement(elementId.configSelection);
-    }
-
-    private knownCompilerSelect(): void {
-        this.logTelemetryForElement(elementId.knownCompilers);
-        // Remove one count from compilerPath because selecting a different compiler causes a change on the compiler path
-        if (this.telemetry[elementId.compilerPath]) {
-            this.telemetry[elementId.compilerPath]--;
-        }
-    }
-
-    private updateConfig(message: any): void {
-        const splitEntries: (input: any) => string[] | undefined = (input: any) => {
-            const result = input.split("\n").filter((e: string) => e);
-            return result.length === 0 ? undefined : result;
-        };
-
-        switch (message.key) {
-            case elementId.configName:
-                this.configValues.name = message.value;
-                break;
-            case elementId.compilerPath:
-                this.configValues.compilerPath = message.value || undefined;
-                break;
-            case elementId.compilerArgs:
-                this.configValues.compilerArgs = splitEntries(message.value);
-                break;
-            case elementId.includePath:
-                this.configValues.includePath = splitEntries(message.value);
-                break;
-            case elementId.defines:
-                this.configValues.defines = splitEntries(message.value);
-                break;
-            case elementId.intelliSenseMode:
-                if (message.value !== "${default}" || this.isIntelliSenseModeDefined) {
-                    this.configValues.intelliSenseMode = message.value;
-                } else {
-                    this.configValues.intelliSenseMode = undefined;
-                }
-                break;
-            case elementId.cStandard:
-                this.configValues.cStandard = message.value;
-                break;
-            case elementId.cppStandard:
-                this.configValues.cppStandard = message.value;
-                break;
-            case elementId.windowsSdkVersion:
-                this.configValues.windowsSdkVersion = message.value || undefined;
-                break;
-            case elementId.macFrameworkPath:
-                this.configValues.macFrameworkPath = splitEntries(message.value);
-                break;
-            case elementId.compileCommands:
-                this.configValues.compileCommands = splitEntries(message.value);
-                break;
-            case elementId.dotConfig:
-                this.configValues.dotConfig = message.value || undefined;
-                break;
-            case elementId.mergeConfigurations:
-                this.configValues.mergeConfigurations = message.value;
-                break;
-            case elementId.configurationProvider:
-                this.configValues.configurationProvider = message.value || undefined;
-                break;
-            case elementId.forcedInclude:
-                this.configValues.forcedInclude = splitEntries(message.value);
-                break;
-            case elementId.recursiveIncludesPriority:
-                if (!this.configValues.recursiveIncludes) {
-                    this.configValues.recursiveIncludes = {};
-                }
-                this.configValues.recursiveIncludes.priority = message.value;
-                break;
-            case elementId.recursiveIncludesOrder:
-                if (!this.configValues.recursiveIncludes) {
-                    this.configValues.recursiveIncludes = {};
-                }
-                this.configValues.recursiveIncludes.order = message.value;
-                break;
-            case elementId.browsePath:
-                if (!this.configValues.browse) {
-                    this.configValues.browse = {};
-                }
-                this.configValues.browse.path = splitEntries(message.value);
-                break;
-            case elementId.limitSymbolsToIncludedHeaders:
-                if (!this.configValues.browse) {
-                    this.configValues.browse = {};
-                }
-                this.configValues.browse.limitSymbolsToIncludedHeaders = message.value;
-                break;
-            case elementId.databaseFilename:
-                if (!this.configValues.browse) {
-                    this.configValues.browse = {};
-                }
-                this.configValues.browse.databaseFilename = message.value || undefined;
-                break;
-        }
-
-        this.configValuesChanged.fire();
-        this.logTelemetryForElement(message.key);
-    }
-
-    private logTelemetryForElement(elementId: string): void {
-        if (this.telemetry[elementId] === undefined) {
-            this.telemetry[elementId] = 0;
-        }
-        this.telemetry[elementId]++;
+    private sendConfig(): void {
+        const props = getPlangProperties() ?? defaultProperties();
+        void this.panel.webview.postMessage({ type: 'config', properties: props });
     }
 
     private getHtml(): string {
-        let content: string | undefined;
+        return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+    body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 16px; }
+    h1 { font-size: 18px; }
+    h2 { font-size: 14px; margin-top: 24px; border-bottom: 1px solid var(--vscode-panel-border); padding-bottom: 4px; }
+    .config { border: 1px solid var(--vscode-panel-border); border-radius: 4px; padding: 12px; margin-bottom: 16px; }
+    .config.active { border-color: var(--vscode-focusBorder); }
+    label { display: block; margin: 8px 0 4px; font-weight: 600; }
+    input, select, textarea {
+        width: 100%; box-sizing: border-box; padding: 4px 6px;
+        background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+        border: 1px solid var(--vscode-input-border, transparent);
+    }
+    textarea { min-height: 60px; font-family: monospace; }
+    button {
+        margin: 8px 8px 0 0; padding: 6px 14px; cursor: pointer;
+        background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+        border: none; border-radius: 2px;
+    }
+    button:hover { background: var(--vscode-button-hoverBackground); }
+    button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .hint { color: var(--vscode-descriptionForeground); font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>pLang 配置 (UI)</h1>
+<p class="hint">编辑 <code>.vscode/plang_properties.json</code> 中的工具链与 IntelliSense 配置。</p>
+<div id="configs"></div>
+<div class="row">
+    <button onclick="addConfig()">添加配置</button>
+    <button class="secondary" onclick="save()">保存</button>
+    <button class="secondary" onclick="reload()">重新加载</button>
+</div>
+<script>
+    const vscode = acquireVsCodeApi();
+    let state = { properties: { version: 4, configurations: [] }, active: '' };
 
-        content = fs.readFileSync(getLocalizedHtmlPath("ui/settings.html")).toString();
-
-        if (this.panel && this.panel.webview) {
-            const cppImageUri: vscode.Uri = this.panel.webview.asWebviewUri(vscode.Uri.file(path.join(util.extensionPath, 'LanguageCCPP_color_128x.png')));
-            content = content.replace(
-                /{{cpp_image_uri}}/g,
-                cppImageUri.toString());
-            const settingsJsUri: vscode.Uri = this.panel.webview.asWebviewUri(vscode.Uri.file(path.join(util.extensionPath, 'dist/ui/settings.js')));
-            content = content.replace(
-                /{{settings_js_uri}}/g,
-                settingsJsUri.toString());
-        }
-
-        content = content.replace(
-            /{{nonce}}/g,
-            this.getNonce());
-
-        return content;
+    function render() {
+        const container = document.getElementById('configs');
+        container.innerHTML = '';
+        const configs = state.properties.configurations || [];
+        configs.forEach((c, idx) => {
+            const div = document.createElement('div');
+            div.className = 'config' + (c.name === state.active ? ' active' : '');
+            div.innerHTML = \`
+                <h2>\${escapeHtml(c.name || '(未命名)')}
+                    <button class="secondary" style="float:right" onclick="selectConfig(\${idx})">设为当前</button>
+                    <button class="secondary" style="float:right" onclick="removeConfig(\${idx})">删除</button>
+                </h2>
+                <label>名称</label><input data-idx="\${idx}" data-field="name" value="\${escapeAttr(c.name || '')}">
+                <label>编译器路径 (plc)</label><input data-idx="\${idx}" data-field="compilerPath" value="\${escapeAttr(c.compilerPath || '')}" placeholder="/path/to/plc">
+                <label>语言服务器路径 (lsp-server)</label><input data-idx="\${idx}" data-field="lspServerPath" value="\${escapeAttr(c.lspServerPath || '')}" placeholder="/path/to/lsp-server">
+                <label>调试器路径 (pdb)</label><input data-idx="\${idx}" data-field="debuggerPath" value="\${escapeAttr(c.debuggerPath || '')}" placeholder="/path/to/pdb">
+                <label>包含路径 (每行一个)</label><textarea data-idx="\${idx}" data-field="includePath">\${(c.includePath || []).join('\\n')}</textarea>
+                <label>预定义 (每行一个)</label><textarea data-idx="\${idx}" data-field="defines">\${(c.defines || []).join('\\n')}</textarea>
+                <label>优化级别</label>
+                <select data-idx="\${idx}" data-field="optimizationLevel">
+                    \${['-O0','-O1','-O2','-O3'].map(o => '<option' + (c.optimizationLevel === o ? ' selected' : '') + '>' + o + '</option>').join('')}
+                </select>
+                <label>IntelliSense 引擎</label>
+                <select data-idx="\${idx}" data-field="intelliSenseEngine">
+                    \${['default','disabled'].map(o => '<option' + (c.intelliSenseEngine === o ? ' selected' : '') + '>' + o + '</option>').join('')}
+                </select>
+            \`;
+            container.appendChild(div);
+        });
+        // 绑定输入变化
+        document.querySelectorAll('input[data-idx], textarea[data-idx], select[data-idx]').forEach(el => {
+            el.addEventListener('input', () => {
+                const idx = parseInt(el.dataset.idx);
+                const field = el.dataset.field;
+                const c = state.properties.configurations[idx];
+                if (!c) return;
+                if (field === 'includePath' || field === 'defines') {
+                    c[field] = el.value.split('\\n').map(s => s.trim()).filter(Boolean);
+                } else {
+                    c[field] = el.value;
+                }
+            });
+        });
     }
 
-    private getNonce(): string {
-        let nonce: string = "";
-        const possible: string = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        for (let i: number = 0; i < 32; i++) {
-            nonce += possible.charAt(Math.floor(Math.random() * possible.length));
-        }
-        return nonce;
+    function addConfig() {
+        state.properties.configurations.push({ name: '新配置', compilerPath: '', lspServerPath: '', debuggerPath: '', includePath: ['\${workspaceFolder}/**'], defines: [], optimizationLevel: '-O2', intelliSenseEngine: 'default' });
+        render();
     }
+    function removeConfig(idx) {
+        state.properties.configurations.splice(idx, 1);
+        render();
+    }
+    function selectConfig(idx) {
+        const c = state.properties.configurations[idx];
+        if (c) { state.active = c.name; vscode.postMessage({ type: 'select', name: c.name }); render(); }
+    }
+    function save() {
+        vscode.postMessage({ type: 'save', properties: state.properties });
+    }
+    function reload() {
+        vscode.postMessage({ type: 'reload' });
+    }
+    function escapeHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function escapeAttr(s) { return escapeHtml(s).replace(/"/g,'&quot;'); }
+
+    window.addEventListener('message', event => {
+        const msg = event.data;
+        if (msg.type === 'config') {
+            state.properties = msg.properties;
+            state.active = '';
+            render();
+        }
+    });
+</script>
+</body>
+</html>`;
+    }
+}
+
+export function editConfigurationsUI(): void {
+    SettingsPanel.show();
 }

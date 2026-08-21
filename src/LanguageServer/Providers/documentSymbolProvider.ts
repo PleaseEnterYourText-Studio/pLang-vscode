@@ -1,83 +1,35 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
+
 import * as vscode from 'vscode';
-import { ResponseError } from 'vscode-languageclient';
-import { Client, DefaultClient, GetDocumentSymbolRequest, GetDocumentSymbolRequestParams, GetDocumentSymbolResult, LocalizeDocumentSymbol, SymbolScope } from '../client';
-import { clients } from '../extension';
-import { getLocalizedString, getLocalizedSymbolScope } from '../localization';
-import { RequestCancelled, ServerCancelled } from '../protocolFilter';
-import { makeVscodeRange } from '../utils';
+import { PlangLanguageClient } from '../client';
+import { plangDocumentSelector } from '../languageConfig';
+import { toVscodeRange, lspSymbolKindToVscode, nestSymbols } from '../utils';
+import { LspSymbol } from '../commonTypes';
+import { logger } from '../../logger';
 
-export class DocumentSymbolProvider implements vscode.DocumentSymbolProvider {
-    private getChildrenSymbols(symbols: LocalizeDocumentSymbol[]): vscode.DocumentSymbol[] {
-        const documentSymbols: vscode.DocumentSymbol[] = [];
-        if (symbols) {
-            symbols.forEach((symbol) => {
-                let detail: string = getLocalizedString(symbol.detail);
-                if (symbol.scope === SymbolScope.Private) {
-                    if (detail.length === 0) {
-                        detail = "private";
-                    } else {
-                        detail = getLocalizedSymbolScope("private", detail);
-                    }
-                } else if (symbol.scope === SymbolScope.Protected) {
-                    if (detail.length === 0) {
-                        detail = "protected";
-                    } else {
-                        detail = getLocalizedSymbolScope("protected", detail);
-                    }
-                }
-
-                // Move the scope in the name to the detail.
-                if (detail.length === 0) {
-                    let offset_paren: number = symbol.name.indexOf("(");
-                    if (offset_paren < 0) {
-                        offset_paren = symbol.name.length;
-                    }
-                    const offset_scope: number = symbol.name.lastIndexOf("::", offset_paren - 2);
-                    if (offset_scope > 0) {
-                        detail = symbol.name.substring(0, offset_scope);
-                        symbol.name = symbol.name.substring(offset_scope + 2);
-                    }
-                }
-
-                let r: vscode.Range = makeVscodeRange(symbol.range);
-                const sr: vscode.Range = makeVscodeRange(symbol.selectionRange);
-                if (!r.contains(sr)) {
-                    r = sr;
-                }
-                const vscodeSymbol: vscode.DocumentSymbol = new vscode.DocumentSymbol(symbol.name, detail, symbol.kind, r, sr);
-                vscodeSymbol.children = this.getChildrenSymbols(symbol.children);
-                documentSymbols.push(vscodeSymbol);
+/** 文档符号（outline） —— 对应 cpptools 的 LanguageServer/Providers/documentSymbolProvider.ts */
+export function registerDocumentSymbolProvider(context: vscode.ExtensionContext, client: PlangLanguageClient): void {
+    context.subscriptions.push(vscode.languages.registerDocumentSymbolProvider(plangDocumentSelector, {
+        provideDocumentSymbols: async (document, _token) => {
+            const result = await client.request<LspSymbol[]>('textDocument/documentSymbol', {
+                textDocument: { uri: document.uri.toString() },
             });
-        }
-        return documentSymbols;
-    }
-    public async provideDocumentSymbols(document: vscode.TextDocument, token: vscode.CancellationToken): Promise<vscode.SymbolInformation[] | vscode.DocumentSymbol[]> {
-        const client: Client = clients.getClientFor(document.uri);
-        if (client instanceof DefaultClient) {
-            const defaultClient: DefaultClient = <DefaultClient>client;
-            await client.ready;
-            const params: GetDocumentSymbolRequestParams = {
-                uri: document.uri.toString()
-            };
-            let response: GetDocumentSymbolResult;
-            try {
-                response = await defaultClient.languageClient.sendRequest(GetDocumentSymbolRequest, params, token);
-            } catch (e: any) {
-                if (e instanceof ResponseError && (e.code === RequestCancelled || e.code === ServerCancelled)) {
-                    throw new vscode.CancellationError();
+            if (!result) return [];
+            const convert = (sym: LspSymbol): vscode.DocumentSymbol => {
+                const ds = new vscode.DocumentSymbol(
+                    sym.name,
+                    '',
+                    lspSymbolKindToVscode(sym.kind),
+                    toVscodeRange(sym.range),
+                    toVscodeRange(sym.selectionRange ?? sym.range),
+                );
+                if (sym.children) {
+                    ds.children = sym.children.map(convert);
                 }
-                throw e;
-            }
-            if (token.isCancellationRequested) {
-                throw new vscode.CancellationError();
-            }
-            const resultSymbols: vscode.DocumentSymbol[] = this.getChildrenSymbols(response.symbols);
-            return resultSymbols;
-        }
-        return [];
-    }
+                return ds;
+            };
+            return nestSymbols(result).map(convert);
+        },
+    }));
+    logger.debug('document symbol provider registered');
 }

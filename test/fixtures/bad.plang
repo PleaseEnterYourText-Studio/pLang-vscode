@@ -1,0 +1,7 @@
+package main;
+
+func main() : int {
+    var: int x = "not_an_int";
+    undeclared_thing(1);
+    return 0;
+}

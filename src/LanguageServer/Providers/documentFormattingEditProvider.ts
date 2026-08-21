@@ -1,120 +1,43 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
+
 import * as vscode from 'vscode';
-import { ResponseError } from 'vscode-languageclient';
-import { DefaultClient, FormatDocumentRequest, FormatParams, FormatResult } from '../client';
-import { getEditorConfigSettings } from '../editorConfig';
-import { RequestCancelled, ServerCancelled } from '../protocolFilter';
-import { CppSettings, OtherSettings } from '../settings';
-import { makeVscodeTextEdits } from '../utils';
+import { plangDocumentSelector } from '../languageConfig';
+import { PlangSettings } from '../settings';
+import { logger } from '../../logger';
 
-export class DocumentFormattingEditProvider implements vscode.DocumentFormattingEditProvider {
-    private client: DefaultClient;
-    constructor(client: DefaultClient) {
-        this.client = client;
-    }
+/**
+ * 文档格式化 —— 对应 cpptools 的 LanguageServer/Providers/documentFormattingEditProvider.ts。
+ * pLang 语言服务器不提供格式化，扩展实现基于花括号深度的缩进整理（保守，不改动 token）。
+ */
+export function registerDocumentFormattingEditProvider(context: vscode.ExtensionContext): void {
+    if (!new PlangSettings().formattingEnabled) return;
+    context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider(plangDocumentSelector, {
+        provideDocumentFormattingEdits: (document) => formatDocument(document),
+    }));
+    logger.debug('formatting provider registered');
+}
 
-    public async provideDocumentFormattingEdits(document: vscode.TextDocument, options: vscode.FormattingOptions, token: vscode.CancellationToken): Promise<vscode.TextEdit[]> {
-        const settings: CppSettings = new CppSettings(vscode.workspace.getWorkspaceFolder(document.uri)?.uri);
-        if (settings.formattingEngine === "disabled") {
-            return [];
+export function formatDocument(document: vscode.TextDocument): vscode.TextEdit[] {
+    const edits: vscode.TextEdit[] = [];
+    let depth = 0;
+    const lines = document.getText().split(/\r?\n/);
+    for (let i = 0; i < lines.length; ++i) {
+        const raw = lines[i];
+        const trimmed = raw.trim();
+        if (trimmed.startsWith('}') || trimmed.startsWith(')')) {
+            depth = Math.max(0, depth - 1);
         }
-        await this.client.ready;
-        const filePath: string = document.uri.fsPath;
-        if (options.onChanges) {
-            let insertSpacesSet: boolean = false;
-            let tabSizeSet: boolean = false;
-            // Even when preserveFocus is true, VS Code is making the document active (when we don't want that).
-            // The workaround is for the code invoking the formatting to call showTextDocument again afterwards on the previously active document.
-            const editor: vscode.TextEditor = await vscode.window.showTextDocument(document, { preserveFocus: options.preserveFocus as boolean });
-            if (editor.options.insertSpaces && typeof editor.options.insertSpaces === "boolean") {
-                options.insertSpaces = editor.options.insertSpaces;
-                insertSpacesSet = true;
-            }
-            if (editor.options.tabSize && typeof editor.options.tabSize === "number") {
-                options.tabSize = editor.options.tabSize;
-                tabSizeSet = true;
-            }
-
-            if (!insertSpacesSet || !tabSizeSet) {
-                const settings: OtherSettings = new OtherSettings(vscode.workspace.getWorkspaceFolder(document.uri)?.uri);
-                if (!insertSpacesSet) {
-                    options.insertSpaces = settings.editorInsertSpaces ?? true;
-                }
-                if (!tabSizeSet) {
-                    options.tabSize = settings.editorTabSize ?? 4;
-                }
-            }
+        const indent = '\t'.repeat(depth);
+        if (raw !== indent + trimmed && trimmed.length > 0) {
+            const start = new vscode.Position(i, 0);
+            const end = new vscode.Position(i, raw.length);
+            edits.push(vscode.TextEdit.replace(new vscode.Range(start, end), indent + trimmed));
         }
-        const useVcFormat: boolean = settings.useVcFormat(document);
-        const configCallBack = async (editorConfigSettings: any | undefined) => {
-            const params: FormatParams = {
-                editorConfigSettings: { ...editorConfigSettings },
-                useVcFormat: useVcFormat,
-                uri: document.uri.toString(),
-                insertSpaces: options.insertSpaces,
-                tabSize: options.tabSize,
-                character: "",
-                range: {
-                    start: {
-                        character: 0,
-                        line: 0
-                    },
-                    end: {
-                        character: 0,
-                        line: 0
-                    }
-                },
-                onChanges: options.onChanges === true
-            };
-            let response: FormatResult;
-            try {
-                response = await this.client.languageClient.sendRequest(FormatDocumentRequest, params, token);
-            } catch (e: any) {
-                if (e instanceof ResponseError && (e.code === RequestCancelled || e.code === ServerCancelled)) {
-                    throw new vscode.CancellationError();
-                }
-                throw e;
-            }
-            if (token.isCancellationRequested) {
-                throw new vscode.CancellationError();
-            }
-            const results: vscode.TextEdit[] = makeVscodeTextEdits(response.edits);
-            // Apply insert_final_newline from .editorconfig
-            if (document.lineCount > 0 && editorConfigSettings !== undefined && editorConfigSettings.insert_final_newline) {
-                // Check if there is already a newline at the end.  If so, formatting edits should not replace it.
-                const lastLine: vscode.TextLine = document.lineAt(document.lineCount - 1);
-                if (!lastLine.isEmptyOrWhitespace) {
-                    const endPosition: vscode.Position = lastLine.range.end;
-                    // Check if there is an existing edit that extends the end of the file.
-                    // It would be the last edit, but edit may not be sorted.  If multiple, we need the last one.
-                    let lastEdit: vscode.TextEdit | undefined;
-                    results.forEach(edit => {
-                        if (edit.range.end.isAfterOrEqual(endPosition) && (!lastEdit || edit.range.start.isAfterOrEqual(lastEdit.range.start)) && edit.newText !== "") {
-                            lastEdit = edit;
-                        }
-                    });
-                    if (lastEdit === undefined) {
-                        results.push({
-                            range: new vscode.Range(endPosition, endPosition),
-                            newText: "\n"
-                        });
-                    } else {
-                        if (!lastEdit.newText.endsWith("\n")) {
-                            lastEdit.newText += "\n";
-                        }
-                    }
-                }
-            }
-            return results;
-        };
-        if (!useVcFormat) {
-            return configCallBack(undefined);
-        } else {
-            const editorConfigSettings: any = getEditorConfigSettings(filePath);
-            return configCallBack(editorConfigSettings);
+        for (let c = 0; c < trimmed.length; ++c) {
+            const ch = trimmed[c];
+            if (ch === '{') depth++;
+            else if (ch === '}') depth = Math.max(0, depth - 1);
         }
     }
+    return edits;
 }

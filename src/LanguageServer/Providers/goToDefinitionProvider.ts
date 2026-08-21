@@ -1,57 +1,26 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
+
 import * as vscode from 'vscode';
-import { Definition, DefinitionLink, DefinitionRequest, Position, ResponseError, TextDocumentPositionParams } from 'vscode-languageclient';
-import { DefaultClient } from '../client';
-import { RequestCancelled, ServerCancelled } from '../protocolFilter';
+import { PlangLanguageClient } from '../client';
+import { plangDocumentSelector } from '../languageConfig';
+import { toVscodeRange } from '../utils';
+import { logger } from '../../logger';
 
-function convertDefinitionsToLocations(definitionsResult: vscode.Definition | vscode.DefinitionLink[] | undefined): vscode.Location[] {
-    if (!definitionsResult) {
-        return [];
-    }
-
-    if (!Array.isArray(definitionsResult)) {
-        return [definitionsResult];
-    }
-
-    const result: vscode.Location[] = [];
-    for (const definition of definitionsResult) {
-        if (definition instanceof vscode.Location) {
-            result.push(definition);
-        } else {
-            result.push(new vscode.Location(definition.targetUri, definition.targetSelectionRange ?? definition.targetRange));
-        }
-    }
-
-    return result;
-}
-
-export async function sendGoToDefinitionRequest(client: DefaultClient, uri: vscode.Uri, position: vscode.Position, token: vscode.CancellationToken): Promise<vscode.Location[] | undefined> {
-    const params: TextDocumentPositionParams = {
-        position: Position.create(position.line, position.character),
-        textDocument: { uri: uri.toString() }
-    };
-    let response: Definition | DefinitionLink[] | null;
-    try {
-        response = await client.languageClient.sendRequest(DefinitionRequest.type, params, token);
-    } catch (e: any) {
-        if (e instanceof ResponseError && (e.code === RequestCancelled || e.code === ServerCancelled)) {
-            return undefined;
-        }
-        throw e;
-    }
-
-    if (token.isCancellationRequested) {
-        return undefined;
-    }
-
-    const result: vscode.Definition | vscode.DefinitionLink[] | undefined =
-        await client.languageClient.protocol2CodeConverter.asDefinitionResult(response, token);
-    if (token.isCancellationRequested) {
-        return undefined;
-    }
-
-    return convertDefinitionsToLocations(result);
+/** 跳转定义 —— 对应 cpptools 的 LanguageServer/Providers/goToDefinitionProvider.ts */
+export function registerGoToDefinitionProvider(context: vscode.ExtensionContext, client: PlangLanguageClient): void {
+    context.subscriptions.push(vscode.languages.registerDefinitionProvider(plangDocumentSelector, {
+        provideDefinition: async (document, position, _token) => {
+            const result = await client.request<any>('textDocument/definition', {
+                textDocument: { uri: document.uri.toString() },
+                position: { line: position.line, character: position.character },
+            });
+            if (!result) return undefined;
+            // lsp-server 可能返回单个 Location，也可能是 Location 数组
+            const locs: any[] = Array.isArray(result) ? result : [result];
+            const first = locs[0];
+            if (!first || !first.uri || !first.range) return undefined;
+            return new vscode.Location(vscode.Uri.parse(first.uri), toVscodeRange(first.range));
+        },
+    }));
+    logger.debug('definition provider registered');
 }

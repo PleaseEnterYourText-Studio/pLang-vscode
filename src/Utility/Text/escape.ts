@@ -1,14 +1,17 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
 
-export function escapePathForSquiggles(s: string): string {
-    return s.replace(/[-"\/\\^$*+?.()|[\]{}]/g, (character: string): string =>
-        character === '"' ? '\\\\"' : `\\${character}`);
+/** 文本工具 —— 对应 cpptools 的 Utility/Text/escape.ts */
+
+/** 单引号转义（POSIX shell） */
+export function shellQuote(value: string): string {
+    return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-export function getTextMatchOffsets(text: string, match: string): [number, number] {
-    const startOffset: number = text.indexOf(match);
-    return [startOffset, startOffset + match.length];
+/** 双引号转义 */
+export function escapeDoubleQuoted(value: string): string {
+    return value.replace(/"/g, '\\"').replace(/\\/g, '\\\\');
+}
+
+export function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

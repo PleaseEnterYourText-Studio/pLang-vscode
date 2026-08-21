@@ -1,0 +1,21 @@
+---
+triple:          'x86_64-apple-darwin'
+binary-path:     '/Users/mac/Documents/plang-vscode/test/fixtures/hello_dbg_bin'
+relocations:
+  - { offset: 0x1E, size: 0x8, addend: 0x0, symName: _add, symObjAddr: 0x0, symBinAddr: 0x100000510, symSize: 0x10 }
+  - { offset: 0x2B, size: 0x8, addend: 0x0, symName: _add, symObjAddr: 0x0, symBinAddr: 0x100000510, symSize: 0x10 }
+  - { offset: 0x5D, size: 0x8, addend: 0x0, symName: _main, symObjAddr: 0x10, symBinAddr: 0x100000520, symSize: 0x1B }
+  - { offset: 0xA9, size: 0x8, addend: 0x0, symName: _print, symObjAddr: 0x0, symBinAddr: 0x100000540, symSize: 0x20 }
+  - { offset: 0xB6, size: 0x8, addend: 0x0, symName: _print, symObjAddr: 0x0, symBinAddr: 0x100000540, symSize: 0x20 }
+  - { offset: 0xDD, size: 0x8, addend: 0x0, symName: _println, symObjAddr: 0x20, symBinAddr: 0x100000560, symSize: 0x10 }
+  - { offset: 0x104, size: 0x8, addend: 0x0, symName: _printChar, symObjAddr: 0x30, symBinAddr: 0x100000570, symSize: 0x10 }
+  - { offset: 0x12B, size: 0x8, addend: 0x0, symName: _error, symObjAddr: 0x40, symBinAddr: 0x100000580, symSize: 0x20 }
+  - { offset: 0x152, size: 0x8, addend: 0x0, symName: _flush, symObjAddr: 0x60, symBinAddr: 0x1000005A0, symSize: 0x20 }
+  - { offset: 0x16D, size: 0x8, addend: 0x0, symName: _readChar, symObjAddr: 0x80, symBinAddr: 0x1000005C0, symSize: 0x10 }
+  - { offset: 0x188, size: 0x8, addend: 0x0, symName: _readInt, symObjAddr: 0x90, symBinAddr: 0x1000005D0, symSize: 0x20 }
+  - { offset: 0x1AF, size: 0x8, addend: 0x0, symName: _readLine, symObjAddr: 0xB0, symBinAddr: 0x1000005F0, symSize: 0x20 }
+  - { offset: 0x1E1, size: 0x8, addend: 0x0, symName: _formatInt, symObjAddr: 0xD0, symBinAddr: 0x100000610, symSize: 0x120 }
+  - { offset: 0x2B3, size: 0x8, addend: 0x0, symName: _formatFloat, symObjAddr: 0x1F0, symBinAddr: 0x100000730, symSize: 0x360 }
+  - { offset: 0x354, size: 0x8, addend: 0x0, symName: _printInt, symObjAddr: 0x550, symBinAddr: 0x100000A90, symSize: 0x140 }
+  - { offset: 0x39A, size: 0x8, addend: 0x0, symName: _printFloat, symObjAddr: 0x690, symBinAddr: 0x100000BD0, symSize: 0x29 }
+...

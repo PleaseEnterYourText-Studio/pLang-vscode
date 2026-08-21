@@ -1,128 +1,87 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
 'use strict';
+
 import * as vscode from 'vscode';
-import * as nls from 'vscode-nls';
-import { getReferenceItemIconPath, getReferenceTagString, ReferenceType } from './references';
-import { NodeType, ReferencesModel, TreeNode } from './referencesModel';
+import { ReferencesModel } from './referencesModel';
 
-nls.config({ messageFormat: nls.MessageFormat.bundle, bundleFormat: nls.BundleFormat.standalone })();
-const localize: nls.LocalizeFunc = nls.loadMessageBundle();
+/**
+ * 引用树数据源 —— 对应 cpptools 的 LanguageServer/referencesTreeDataProvider.ts。
+ * 树结构：文件节点 → 引用位置节点。
+ */
+export class ReferencesTreeDataProvider implements vscode.TreeDataProvider<ReferenceNode> {
+    private _onDidChangeTreeData: vscode.EventEmitter<ReferenceNode | undefined | null | void> = new vscode.EventEmitter();
+    readonly onDidChangeTreeData: vscode.Event<ReferenceNode | undefined | null | void> = this._onDidChangeTreeData.event;
 
-export class ReferencesTreeDataProvider implements vscode.TreeDataProvider<TreeNode> {
-    private referencesModel: ReferencesModel | undefined;
-    private readonly _onDidChangeTreeData = new vscode.EventEmitter<void>();
-    readonly onDidChangeTreeData: vscode.Event<void>;
-
-    constructor() {
-        this.onDidChangeTreeData = this._onDidChangeTreeData.event;
-    }
+    constructor(private readonly model: ReferencesModel) {}
 
     refresh(): void {
-        if (this.referencesModel) {
-            void vscode.commands.executeCommand('setContext', 'refView.isGroupedByFile', this.referencesModel.groupByFile);
-            this._onDidChangeTreeData.fire();
-        }
-    }
-
-    setModel(model: ReferencesModel): void {
-        this.referencesModel = model;
-        void vscode.commands.executeCommand('setContext', 'refView.isGroupedByFile', this.referencesModel.groupByFile);
         this._onDidChangeTreeData.fire();
     }
 
-    clear(): void {
-        this.referencesModel = undefined;
-        this._onDidChangeTreeData.fire();
+    getTreeItem(element: ReferenceNode): vscode.TreeItem {
+        return element;
     }
 
-    getTreeItem(element: TreeNode): vscode.TreeItem {
-        if (this.referencesModel === undefined) {
-            throw new Error("Undefined ReferencesModel in getTreeItem()");
-        }
-
-        switch (element.node) {
-            case NodeType.referenceType:
-                if (element.referenceType === undefined) {
-                    throw new Error("Undefined referenceType in getTreeItem()");
-                }
-                const label: string = getReferenceTagString(element.referenceType, this.referencesModel.isCanceled, true);
-                const resultRefType: vscode.TreeItem = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
-                return resultRefType;
-
-            case NodeType.file:
-            case NodeType.fileWithPendingRef:
-                if (element.fileUri === undefined) {
-                    throw new Error("Undefined fileUri in getTreeItem()");
-                }
-                const resultFile: vscode.TreeItem = new vscode.TreeItem(element.fileUri);
-                resultFile.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
-                resultFile.iconPath = vscode.ThemeIcon.File;
-                resultFile.description = true;
-
-                if (element.node === NodeType.fileWithPendingRef) {
-                    resultFile.command = {
-                        title: localize("goto.reference", "Go to reference"),
-                        command: 'C_Cpp.ShowReferenceItem',
-                        arguments: [element]
-                    };
-                    const tag: string = getReferenceTagString(ReferenceType.ConfirmationInProgress, this.referencesModel.isCanceled);
-                    resultFile.tooltip = `[${tag}]\n${element.filename}`;
-                    resultFile.collapsibleState = vscode.TreeItemCollapsibleState.None;
-                }
-
-                return resultFile;
-
-            case NodeType.reference:
-                if (element.referenceText === undefined) {
-                    throw new Error("Undefined referenceText in getTreeItem()");
-                }
-                if (element.referenceType === undefined) {
-                    throw new Error("Undefined referenceType in getTreeItem()");
-                }
-                const resultRef: vscode.TreeItem = new vscode.TreeItem(element.referenceText, vscode.TreeItemCollapsibleState.None);
-                resultRef.iconPath = getReferenceItemIconPath(element.referenceType, this.referencesModel.isCanceled);
-                const tag: string = getReferenceTagString(element.referenceType, this.referencesModel.isCanceled);
-                resultRef.tooltip = `[${tag}]\n${element.referenceText}`;
-
-                resultRef.command = {
-                    title: localize("goto.reference", "Go to reference"),
-                    command: 'C_Cpp.ShowReferenceItem',
-                    arguments: [element]
-                };
-
-                return resultRef;
-        }
-        throw new Error("Invalid NoteType in getTreeItem()");
-    }
-
-    getChildren(element?: TreeNode): TreeNode[] | undefined {
-        if (!this.referencesModel) {
-            return undefined;
-        }
-
-        if (element instanceof TreeNode) {
-            if (element.node === NodeType.file) {
-                let type: ReferenceType | undefined;
-
-                // If this.referencesModel.groupByFile is false, group by reference
-                if (!this.referencesModel.groupByFile) {
-                    type = element.referenceType;
-                }
-
-                return this.referencesModel.getReferenceNodes(element.filename, type);
+    getChildren(element?: ReferenceNode): ReferenceNode[] {
+        if (!element) {
+            // 根：文件节点
+            const nodes: ReferenceNode[] = [];
+            for (const [uri, locations] of this.model.groupByFile()) {
+                nodes.push(new FileNode(vscode.Uri.parse(uri), locations));
             }
-            if (element.node === NodeType.referenceType) {
-                return this.referencesModel.getFileNodes(element.referenceType);
-            }
+            return nodes.sort((a, b) => String(a.label).localeCompare(String(b.label)));
         }
-
-        if (this.referencesModel.groupByFile) {
-            return this.referencesModel.getFileNodes();
-        } else {
-            return this.referencesModel.getReferenceTypeNodes();
+        if (element instanceof FileNode) {
+            return element.locations.map(loc => new LocationNode(loc));
         }
+        return [];
     }
+}
+
+export abstract class ReferenceNode extends vscode.TreeItem {
+    abstract get location(): vscode.Location | undefined;
+}
+
+export class FileNode extends ReferenceNode {
+    constructor(public readonly uri: vscode.Uri, public readonly locations: vscode.Location[]) {
+        super(uri.fsPath);
+        this.label = vscode.workspace.asRelativePath(uri);
+        this.description = `${locations.length} 处引用`;
+        this.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+        this.iconPath = vscode.ThemeIcon.File;
+        this.contextValue = 'referenceFile';
+    }
+
+    get location(): vscode.Location | undefined {
+        return undefined;
+    }
+}
+
+export class LocationNode extends ReferenceNode {
+    constructor(public readonly loc: vscode.Location) {
+        super('');
+        const line = loc.range.start.line;
+        this.label = `第 ${line + 1} 行`;
+        this.description = lineText(loc);
+        this.collapsibleState = vscode.TreeItemCollapsibleState.None;
+        this.iconPath = new vscode.ThemeIcon('references');
+        this.command = {
+            command: 'vscode.open',
+            title: '打开',
+            arguments: [loc.uri, { selection: loc.range }],
+        };
+        this.contextValue = 'referenceLocation';
+    }
+
+    get location(): vscode.Location | undefined {
+        return this.loc;
+    }
+}
+
+function lineText(loc: vscode.Location): string {
+    const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === loc.uri.toString());
+    if (doc) {
+        const line = doc.lineAt(loc.range.start.line);
+        return line.text.trim().slice(0, 80);
+    }
+    return '';
 }

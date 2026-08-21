@@ -1,0 +1,107 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "default": 4,
+      "description": "plang_properties.json 的格式版本"
+    },
+    "configurations": {
+      "type": "array",
+      "description": "IntelliSense 与工具链配置列表",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "配置名称，例如 “Mac”、“Linux”"
+          },
+          "compilerPath": {
+            "type": "string",
+            "description": "pLang 编译器（plc）的完整路径",
+            "examples": [
+              "/Users/me/pLang/cmake-build-debug/plc"
+            ]
+          },
+          "lspServerPath": {
+            "type": "string",
+            "description": "pLang 语言服务器（lsp-server）的完整路径",
+            "examples": [
+              "/Users/me/pLang/cmake-build-debug/lsp-server"
+            ]
+          },
+          "debuggerPath": {
+            "type": "string",
+            "description": "pLang 调试器（pdb）的完整路径",
+            "examples": [
+              "/Users/me/pLang-db/cmake-build-debug/pdb"
+            ]
+          },
+          "includePath": {
+            "type": "array",
+            "description": "头文件/库文件搜索路径",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "${workspaceFolder}/**"
+            ]
+          },
+          "defines": {
+            "type": "array",
+            "description": "预定义宏",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "intelliSenseMode": {
+            "type": "string",
+            "enum": [
+              "plang"
+            ],
+            "default": "plang",
+            "description": "IntelliSense 模式"
+          },
+          "optimizationLevel": {
+            "type": "string",
+            "enum": [
+              "-O0",
+              "-O1",
+              "-O2",
+              "-O3"
+            ],
+            "default": "-O2",
+            "description": "构建时的优化级别"
+          },
+          "compileCommands": {
+            "type": "string",
+            "description": "compile_commands.json 的路径（保留字段）"
+          },
+          "intelliSenseEngine": {
+            "type": "string",
+            "enum": [
+              "default",
+              "disabled"
+            ],
+            "default": "default",
+            "description": "该配置使用的 IntelliSense 引擎"
+          }
+        }
+      }
+    },
+    "enableConfigurationSquiggles": {
+      "type": "boolean",
+      "default": true,
+      "description": "是否在配置文件中显示错误波浪线"
+    }
+  },
+  "required": [
+    "configurations"
+  ],
+  "additionalProperties": false
+}

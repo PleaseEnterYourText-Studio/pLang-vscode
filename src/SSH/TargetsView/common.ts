@@ -1,40 +1,8 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
 
 import * as vscode from 'vscode';
 
-/**
- * Base class of nodes in all tree nodes
- */
-export interface BaseNode {
-    /**
-     * Get the child nodes of this node
-     */
-    getChildren(): Promise<BaseNode[]>;
-
-    /**
-     * Get the vscode.TreeItem associated with this node
-     */
-    getTreeItem(): Promise<vscode.TreeItem>;
-}
-
-export class LabelLeafNode implements BaseNode {
-    constructor(private readonly label: string) { /* blank */ }
-
-    async getChildren(): Promise<BaseNode[]> {
-        return [];
-    }
-
-    getTreeItem(): Promise<vscode.TreeItem> {
-        return Promise.resolve(new vscode.TreeItem(this.getLabel(), vscode.TreeItemCollapsibleState.None));
-    }
-
-    getLabel(): string {
-        return this.label;
-    }
-}
-
-export const refreshCppSshTargetsViewCmd: string = 'C_Cpp.refreshCppSshTargetsView';
-export const addSshTargetCmd: string = 'C_Cpp.addSshTarget';
+/** SSH 目标视图共享常量 —— 对应 cpptools 的 SSH/TargetsView/common.ts */
+export const SshTargetsViewId = 'plangSshTargetsView';
+export const sshContextValueLocal = 'sshLocal';
+export const sshContextValueHost = 'sshHost';

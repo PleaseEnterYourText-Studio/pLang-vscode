@@ -1,140 +1,99 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
 'use strict';
-import * as os from 'os';
+
 import * as vscode from 'vscode';
-import { Range } from 'vscode-languageclient';
-import { SessionState } from '../sessionState';
-import { Location, TextEdit } from './commonTypes';
-import { CppSettings } from './settings';
+import { LspRange, LspSymbol } from './commonTypes';
 
-export function makeLspRange(vscRange: vscode.Range): Range {
-    return {
-        start: { line: vscRange.start.line, character: vscRange.start.character },
-        end: { line: vscRange.end.line, character: vscRange.end.character }
-    };
+/** LSP ↔ VS Code 转换工具 —— 对应 cpptools 的 LanguageServer/utils.ts */
+
+export function toVscodeRange(r: LspRange): vscode.Range {
+    return new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);
 }
 
-export function makeVscodeRange(cpptoolsRange: Range): vscode.Range {
-    return new vscode.Range(cpptoolsRange.start.line, cpptoolsRange.start.character, cpptoolsRange.end.line, cpptoolsRange.end.character);
-}
-
-export function makeVscodeLocation(cpptoolsLocation: Location): vscode.Location {
-    return new vscode.Location(vscode.Uri.parse(cpptoolsLocation.uri), makeVscodeRange(cpptoolsLocation.range));
-}
-
-export function makeVscodeTextEdits(cpptoolsTextEdits: TextEdit[]): vscode.TextEdit[] {
-    return cpptoolsTextEdits.map(textEdit => new vscode.TextEdit(makeVscodeRange(textEdit.range), textEdit.newText));
-}
-
-export function rangeEquals(range1: vscode.Range | Range, range2: vscode.Range | Range): boolean {
-    return range1.start.line === range2.start.line && range1.start.character === range2.start.character &&
-        range1.end.line === range2.end.line && range1.end.character === range2.end.character;
-}
-
-// Check this before attempting to switch a document from C to C++.
-export function shouldChangeFromCToCpp(document: vscode.TextDocument): boolean {
-    if (document.fileName.endsWith(".C") || document.fileName.endsWith(".H")) {
-        const cppSettings: CppSettings = new CppSettings();
-        if (cppSettings.autoAddFileAssociations) {
-            return !docsChangedFromCppToC.has(document.fileName);
-        }
-        // We could potentially add a new setting to enable switching to cpp even when files.associations isn't changed.
-    }
-    return false;
-}
-
-// Call this before changing from C++ to C.
-export function handleChangedFromCppToC(document: vscode.TextDocument): void {
-    if (shouldChangeFromCToCpp(document)) {
-        docsChangedFromCppToC.add(document.fileName);
+export function lspSeverityToVscode(severity: number | undefined): vscode.DiagnosticSeverity {
+    switch (severity) {
+        case 1: return vscode.DiagnosticSeverity.Error;
+        case 2: return vscode.DiagnosticSeverity.Warning;
+        case 3: return vscode.DiagnosticSeverity.Information;
+        case 4: return vscode.DiagnosticSeverity.Hint;
+        default: return vscode.DiagnosticSeverity.Error;
     }
 }
 
-export function showInstallCompilerWalkthrough(): void {
-    // Because we need to conditionally enable/disable steps to alter their contents,
-    // we need to determine which step is actually visible. If the steps change, this
-    // logic will need to change to reflect them.
-    enum Step {
-        Activation = 'awaiting.activation',
-        NoCompilers = 'no.compilers.found',
-        Verify = 'verify.compiler'
-    }
+const lspSymbolKindToVscodeMap: Map<number, vscode.SymbolKind> = new Map([
+    [1, vscode.SymbolKind.File],
+    [2, vscode.SymbolKind.Module],
+    [3, vscode.SymbolKind.Namespace],
+    [4, vscode.SymbolKind.Package],
+    [5, vscode.SymbolKind.Class],
+    [6, vscode.SymbolKind.Method],
+    [7, vscode.SymbolKind.Property],
+    [8, vscode.SymbolKind.Field],
+    [9, vscode.SymbolKind.Constructor],
+    [10, vscode.SymbolKind.Enum],
+    [11, vscode.SymbolKind.Interface],
+    [12, vscode.SymbolKind.Function],
+    [13, vscode.SymbolKind.Variable],
+    [14, vscode.SymbolKind.Constant],
+    [15, vscode.SymbolKind.String],
+    [16, vscode.SymbolKind.Number],
+    [17, vscode.SymbolKind.Boolean],
+    [18, vscode.SymbolKind.Array],
+    [19, vscode.SymbolKind.Object],
+    [20, vscode.SymbolKind.Key],
+    [21, vscode.SymbolKind.Null],
+    [22, vscode.SymbolKind.EnumMember],
+    [23, vscode.SymbolKind.Struct],
+    [24, vscode.SymbolKind.Event],
+    [25, vscode.SymbolKind.Operator],
+    [26, vscode.SymbolKind.TypeParameter],
+]);
 
-    const step = (() => {
-        if (!SessionState.scanForCompilersDone.get()) {
-            return Step.Activation;
-        } else if (!SessionState.trustedCompilerFound.get()) {
-            return Step.NoCompilers;
-        } else {
-            return Step.Verify;
-        }
-    })();
-
-    const platform = (() => {
-        switch (os.platform()) {
-            case 'win32': return 'windows';
-            case 'darwin': return 'mac';
-            default: return 'linux';
-        }
-    })();
-
-    const version = (platform === 'windows') ? SessionState.windowsVersion.get() : '';
-
-    const index = `ms-vscode.cpptools#${step}.${platform}${version}`;
-
-    void vscode.commands.executeCommand(
-        'workbench.action.openWalkthrough',
-        { category: 'ms-vscode.cpptools#cppWelcome', step: index },
-        false)
-        // Run it twice for now because of VS Code bug #187958
-        .then(() => vscode.commands.executeCommand(
-            "workbench.action.openWalkthrough",
-            { category: 'ms-vscode.cpptools#cppWelcome', step: index },
-            false)
-        );
-    return;
+export function lspSymbolKindToVscode(kind: number): vscode.SymbolKind {
+    return lspSymbolKindToVscodeMap.get(kind) ?? vscode.SymbolKind.Function;
 }
 
-const docsChangedFromCppToC: Set<string> = new Set<string>();
-
-export async function withCancellation<T>(promise: Promise<T>, token: vscode.CancellationToken): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-        const disposable = token.onCancellationRequested(() => reject(new vscode.CancellationError()));
-        promise.then((value) => {
-            disposable.dispose();
-            resolve(value);
-        }, (reason) => {
-            disposable.dispose();
-            reject(reason);
-        });
+/** 按范围包含关系把扁平符号列表组织成树（outline 展示用） */
+export function nestSymbols(symbols: LspSymbol[]): LspSymbol[] {
+    const sorted = [...symbols].sort((a, b) => {
+        const sa = a.range.start.line * 1e6 + a.range.start.character;
+        const sb = b.range.start.line * 1e6 + b.range.start.character;
+        if (sa !== sb) return sa - sb;
+        const ea = a.range.end.line * 1e6 + a.range.end.character;
+        const eb = b.range.end.line * 1e6 + b.range.end.character;
+        return eb - ea;
     });
-}
-
-export async function checkDuration<T>(fn: () => Promise<T>): Promise<{ result: T; duration: number }> {
-    const start = performance.now();
-    const result = await fn();
-    return { result, duration: performance.now() - start };
-}
-
-/**
- * A class that delays the execution of a callback until a specified timeout period has elapsed.
- */
-export class Deferral {
-    private timer?: NodeJS.Timeout;
-
-    constructor(callback: () => void, timeout: number) {
-        this.timer = setTimeout(() => {
-            this.timer = undefined;
-            callback();
-        }, timeout);
-    }
-    public cancel() {
-        if (this.timer) {
-            clearTimeout(this.timer);
-            this.timer = undefined;
+    const roots: LspSymbol[] = [];
+    const stack: LspSymbol[] = [];
+    for (const sym of sorted) {
+        while (stack.length > 0 && !contains(stack[stack.length - 1], sym)) {
+            stack.pop();
         }
+        if (stack.length > 0) {
+            const parent = stack[stack.length - 1];
+            if (!parent.children) parent.children = [];
+            parent.children.push(sym);
+        } else {
+            roots.push(sym);
+        }
+        stack.push(sym);
     }
+    return roots;
+
+    function contains(outer: LspSymbol, inner: LspSymbol): boolean {
+        const os = outer.range.start, oe = outer.range.end;
+        const is = inner.range.start, ie = inner.range.end;
+        return (os.line < is.line || (os.line === is.line && os.character <= is.character)) &&
+            (oe.line > ie.line || (oe.line === ie.line && oe.character >= ie.character));
+    }
+}
+
+/** 语义 token legend —— 与 lsp-server 及 package.json 保持一致 */
+export const semanticTokenTypes = [
+    'keyword', 'type', 'namespace', 'function', 'parameter', 'variable',
+    'property', 'number', 'string', 'operator', 'comment', 'constant', 'method',
+];
+export const semanticTokenModifiers = ['declaration', 'readonly', 'static'];
+
+export function buildSemanticTokensLegend(): vscode.SemanticTokensLegend {
+    return new vscode.SemanticTokensLegend(semanticTokenTypes, semanticTokenModifiers);
 }

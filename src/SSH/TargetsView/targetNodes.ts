@@ -1,59 +1,32 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
 
-import { constants } from 'fs';
-import { TreeItem } from "vscode";
-import * as nls from 'vscode-nls';
-import { extensionContext, ISshConfigHostInfo, pathAccessible } from "../../common";
-import { LabelLeafNode } from "./common";
+import * as vscode from 'vscode';
 
-nls.config({ messageFormat: nls.MessageFormat.bundle, bundleFormat: nls.BundleFormat.standalone })();
-const localize: nls.LocalizeFunc = nls.loadMessageBundle();
+/** SSH 目标视图节点 —— 对应 cpptools 的 SSH/TargetsView/targetNodes.ts */
 
-export const workspaceState_activeSshTarget: string = 'workspaceState_activeSshTarget';
+export type SshTargetNode = LocalMachineNode | SshHostNode;
 
-// File path => writable
-// Cleared in SSH targets provider during refresh
-export const filesWritable: Map<string, boolean> = new Map<string, boolean>();
-async function isWritable(file: string): Promise<boolean> {
-    let cachedWritable: boolean | undefined = filesWritable.get(file);
-    if (cachedWritable === undefined) {
-        const writable: boolean = await pathAccessible(file, constants.W_OK);
-        filesWritable.set(file, writable);
-        cachedWritable = writable;
+export class LocalMachineNode extends vscode.TreeItem {
+    constructor() {
+        super('本机 (Local)');
+        this.description = '当前设备';
+        this.collapsibleState = vscode.TreeItemCollapsibleState.None;
+        this.iconPath = new vscode.ThemeIcon('vm');
+        this.contextValue = 'sshLocal';
     }
-    return cachedWritable;
 }
 
-export class TargetLeafNode extends LabelLeafNode {
-    constructor(readonly name: string, readonly sshConfigHostInfo: ISshConfigHostInfo) {
+export class SshHostNode extends vscode.TreeItem {
+    constructor(
+        public readonly name: string,
+        public readonly host: string,
+        public readonly platform?: string,
+        public readonly compilerPath?: string,
+    ) {
         super(name);
+        this.description = host;
+        this.collapsibleState = vscode.TreeItemCollapsibleState.None;
+        this.iconPath = new vscode.ThemeIcon('remote');
+        this.contextValue = 'sshHost';
     }
-
-    async getTreeItem(): Promise<TreeItem> {
-        const item: TreeItem = await super.getTreeItem();
-        const removable: boolean = await isWritable(this.sshConfigHostInfo.file);
-        if (_activeTarget === this.name) {
-            item.description = localize('ssh.target.active.description', '[Active]');
-            if (removable) {
-                item.contextValue = 'CppSshTargetsView.targetLeafRemovable';
-            }
-        } else if (removable) {
-            item.contextValue = 'CppSshTargetsView.targetLeafRemovableCanSetActive';
-        } else {
-            item.contextValue = 'CppSshTargetsView.targetLeafCanSetActive';
-        }
-        return item;
-    }
-}
-
-/**
- * Should only be used in targetNodes.ts and sshTargetsProvider.ts
- */
-export let _activeTarget: string | undefined;
-export async function setActiveSshTarget(name: string | undefined): Promise<void> {
-    _activeTarget = name;
-    await extensionContext?.workspaceState.update(workspaceState_activeSshTarget, name);
 }

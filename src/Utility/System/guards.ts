@@ -1,80 +1,30 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
 
-import { Socket } from 'node:net';
-import { isPromise } from 'node:util/types';
-import { Emitter } from '../Eventing/emitter';
-import { AsyncConstructor, Constructor, Primitive } from './types';
+/** 类型守卫 —— 对应 cpptools 的 Utility/System/guards.ts */
+export function isString(value: unknown): value is string {
+    return typeof value === 'string';
+}
 
-// eslint-disable-next-line @typescript-eslint/naming-convention
-export class is {
-    /** Returns true if the value is a string, number, or boolean */
-    static primitive(node: any): node is Primitive {
-        switch (typeof node) {
-            case 'boolean':
-            case 'number':
-            case 'string':
-                return true;
-        }
-        return false;
-    }
+export function isNumber(value: unknown): value is number {
+    return typeof value === 'number' && !Number.isNaN(value);
+}
 
-    static object(node: any): node is Record<string, any> {
-        return typeof node === 'object' && node !== null && !is.array(node);
-    }
+export function isBoolean(value: unknown): value is boolean {
+    return typeof value === 'boolean';
+}
 
-    static nullish(value: any): value is null | undefined {
-        return value === null || value === undefined;
-    }
+export function isArray(value: unknown): value is unknown[] {
+    return Array.isArray(value);
+}
 
-    static promise(value: any): value is Promise<any> {
-        return isPromise(value) || (value && typeof value.then === 'function');
-    }
+export function isObject(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
 
-    static iterable<T = unknown>(instance: any): instance is Iterable<T> {
-        return !(is.nullish(instance) || is.string(instance)) && !!instance[Symbol.iterator];
-    }
+export function isUndefined(value: unknown): value is undefined {
+    return value === undefined;
+}
 
-    static asyncIterable(instance: any): instance is AsyncIterable<unknown> {
-        return !is.nullish(instance) && !!instance[Symbol.asyncIterator];
-    }
-
-    static Constructor(instance: any): instance is Constructor {
-        return typeof instance === 'function' && !!instance.prototype && !Object.getOwnPropertyNames(instance).includes('arguments') && instance.toString().match(/^function.*\{ \[native code\] \}|^class/g);
-    }
-
-    static asyncConstructor(instance: any): instance is AsyncConstructor<any> {
-        return typeof instance === 'function' && !!instance.class && is.Constructor(instance.class);
-    }
-
-    static array(instance: any): instance is any[] {
-        return Array.isArray(instance);
-    }
-
-    static string(instance: any): instance is string {
-        return typeof instance === 'string';
-    }
-
-    static socket(instance: any): instance is Socket {
-        return instance instanceof Socket;
-    }
-
-    static function(instance: any): instance is Function {
-        return typeof instance === 'function';
-    }
-
-    static emitter(instance: any): instance is Emitter {
-        return typeof instance?.isKnownEvent === 'function';
-    }
-    static cancelled(instance: any): instance is 'Cancelled' {
-        return instance === 'Cancelled';
-    }
-    static continue(instance: any): instance is undefined {
-        return instance === undefined;
-    }
-    static error(instance: any): instance is Error {
-        return instance instanceof Error;
-    }
+export function isNull(value: unknown): value is null {
+    return value === null;
 }

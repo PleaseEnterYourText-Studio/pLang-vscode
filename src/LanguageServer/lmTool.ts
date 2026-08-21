@@ -1,195 +1,84 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
 'use strict';
 
 import * as vscode from 'vscode';
-import * as nls from 'vscode-nls';
-import * as util from '../common';
-import * as logger from '../logger';
-import * as telemetry from '../telemetry';
-import { ChatContextResult } from './client';
-import { getClients } from './extension';
-import { checkDuration } from './utils';
+import { logger } from '../logger';
+import { LanguageId } from '../constants';
 
-nls.config({ messageFormat: nls.MessageFormat.bundle, bundleFormat: nls.BundleFormat.standalone })();
-const localize: nls.LocalizeFunc = nls.loadMessageBundle();
-
-const MSVC: string = 'MSVC';
-const Clang: string = 'Clang';
-const GCC: string = 'GCC';
-const knownValues: { [Property in keyof ChatContextResult]?: { [id: string]: string } } = {
-    language: {
-        'c': 'C',
-        'cpp': 'C++',
-        'cuda-cpp': 'CUDA C++'
-    },
-    compiler: {
-        'msvc': MSVC,
-        'clang': Clang,
-        'gcc': GCC
-    },
-    standardVersion: {
-        'c++98': 'C++98',
-        'c++03': 'C++03',
-        'c++11': 'C++11',
-        'c++14': 'C++14',
-        'c++17': 'C++17',
-        'c++20': 'C++20',
-        'c++23': 'C++23',
-        'c++26': 'C++26',
-        'c89': "C89",
-        'c99': "C99",
-        'c11': "C11",
-        'c17': "C17",
-        'c23': "C23"
-    },
-    targetPlatform: {
-        'windows': 'Windows',
-        'Linux': 'Linux',
-        'macos': 'macOS'
+/**
+ * 语言模型工具 —— 对应 cpptools 的 LanguageServer/lmTool.ts。
+ * 向 Copilot Chat 提供 plang_diagnostics 工具：返回当前 pLang 文件的诊断与符号摘要。
+ * 需要 VS Code 的 chat API（提案）。API 不可用时静默跳过，不影响其他功能。
+ */
+export function registerLanguageModelTools(context: vscode.ExtensionContext): void {
+    const lm = (vscode as any).lm as { registerTool?: (...args: any[]) => vscode.Disposable } | undefined;
+    if (!lm || typeof lm.registerTool !== 'function') {
+        logger.debug('vscode.lm.registerTool unavailable; language model tool skipped');
+        return;
     }
-};
-
-function formatChatContext(context: ChatContextResult): void {
-    type KnownKeys = 'language' | 'standardVersion' | 'compiler' | 'targetPlatform';
-    for (const key in knownValues) {
-        const knownKey = key as KnownKeys;
-        if (knownValues[knownKey] && context[knownKey]) {
-            // Clear the value if it's not in the known values.
-            context[knownKey] = knownValues[knownKey][context[knownKey]] || "";
-        }
-    }
-}
-
-export interface ProjectContext {
-    language: string;
-    standardVersion: string;
-    compiler: string;
-    targetPlatform: string;
-    targetArchitecture: string;
-}
-
-export async function getProjectContext(uri: vscode.Uri, context: { flags: Record<string, unknown> }, cancellationToken: vscode.CancellationToken, telemetryProperties: Record<string, string>, telemetryMetrics: Record<string, number>): Promise<ProjectContext | undefined> {
     try {
-        const chatContext = await checkDuration<ChatContextResult | undefined>(async () => await getClients()?.ActiveClient?.getChatContext(uri, cancellationToken) ?? undefined);
-        telemetryMetrics["projectContextDuration"] = chatContext.duration;
-        if (!chatContext.result) {
-            return undefined;
-        }
-
-        const originalStandardVersion = chatContext.result.standardVersion;
-
-        formatChatContext(chatContext.result);
-
-        const result: ProjectContext = {
-            language: chatContext.result.language,
-            standardVersion: chatContext.result.standardVersion,
-            compiler: chatContext.result.compiler,
-            targetPlatform: chatContext.result.targetPlatform,
-            targetArchitecture: chatContext.result.targetArchitecture
-        };
-
-        if (result.language) {
-            telemetryProperties["language"] = result.language;
-        }
-        if (result.compiler) {
-            telemetryProperties["compiler"] = result.compiler;
-        }
-        if (result.standardVersion) {
-            telemetryProperties["standardVersion"] = result.standardVersion;
-        }
-        else {
-            if (originalStandardVersion) {
-                telemetryProperties["originalStandardVersion"] = originalStandardVersion;
-            }
-        }
-        if (result.targetPlatform) {
-            telemetryProperties["targetPlatform"] = result.targetPlatform;
-        }
-        if (result.targetArchitecture) {
-            telemetryProperties["targetArchitecture"] = result.targetArchitecture;
-        }
-
-        return result;
-    }
-    catch (exception) {
-        try {
-            const err: Error = exception as Error;
-            logger.getOutputChannelLogger().appendLine(localize("copilot.projectcontext.error", "Error while retrieving the project context. Reason: {0}", err.message));
-        }
-        catch {
-            // Intentionally swallow any exception.
-        }
-        telemetryProperties["projectContextError"] = "true";
-        throw exception; // Throw the exception for auto-retry.
-    }
-}
-
-export class CppConfigurationLanguageModelTool implements vscode.LanguageModelTool<void> {
-    public async invoke(options: vscode.LanguageModelToolInvocationOptions<void>, token: vscode.CancellationToken): Promise<vscode.LanguageModelToolResult> {
-        return new vscode.LanguageModelToolResult([
-            new vscode.LanguageModelTextPart(await this.getContext(token))]);
-    }
-
-    private async getContext(token: vscode.CancellationToken): Promise<string> {
-        const telemetryProperties: Record<string, string> = {};
-        try {
-            const currentDoc = vscode.window.activeTextEditor?.document;
-            if (!currentDoc || (!util.isCpp(currentDoc) && !util.isHeaderFile(currentDoc.uri))) {
-                return 'The active document is not a C, C++, or CUDA file.';
-            }
-
-            const chatContext: ChatContextResult | undefined = await (getClients()?.ActiveClient?.getChatContext(currentDoc.uri, token) ?? undefined);
-            if (!chatContext) {
-                return 'No configuration information is available for the active document.';
-            }
-
-            formatChatContext(chatContext);
-
-            let contextString = "";
-            if (chatContext.language) {
-                contextString += `The user is working on a ${chatContext.language} project. `;
-                telemetryProperties["language"] = chatContext.language;
-            }
-            if (chatContext.standardVersion) {
-                contextString += `The project uses language version ${chatContext.standardVersion}. `;
-                telemetryProperties["standardVersion"] = chatContext.standardVersion;
-            }
-            if (chatContext.compiler) {
-                contextString += `The project compiles using the ${chatContext.compiler} compiler. `;
-                telemetryProperties["compiler"] = chatContext.compiler;
-            }
-            if (chatContext.targetPlatform) {
-                contextString += `The project targets the ${chatContext.targetPlatform} platform. `;
-                telemetryProperties["targetPlatform"] = chatContext.targetPlatform;
-            }
-            if (chatContext.targetArchitecture) {
-                contextString += `The project targets the ${chatContext.targetArchitecture} architecture. `;
-                telemetryProperties["targetArchitecture"] = chatContext.targetArchitecture;
-            }
-            if (chatContext.usedTestFrameworks.length > 0) {
-                contextString += `The project uses the following C++ test frameworks: ${chatContext.usedTestFrameworks.join(', ')}. `;
-                telemetryProperties["testFrameworks"] = chatContext.usedTestFrameworks.join(', ');
-            }
-            return contextString;
-        }
-        catch {
-            await this.reportError();
-            telemetryProperties["error"] = "true";
-            return "";
-        } finally {
-            telemetry.logCopilotEvent('Chat/Tool/cpp', telemetryProperties);
-        }
-    }
-
-    private async reportError(): Promise<void> {
-        try {
-            logger.getOutputChannelLogger().appendLine(localize("copilot.cppcontext.error", "Error while retrieving the #cpp context."));
-        }
-        catch {
-            // Intentionally swallow any exception.
-        }
+        const disposable = lm.registerTool('plang_diagnostics', {
+            displayName: 'pLang 诊断',
+            modelDescription: '获取当前 pLang 文件的编译器诊断（错误/警告）与符号摘要，供 Copilot Chat 分析代码时使用。',
+            parameters: {
+                type: 'object',
+                properties: {
+                    includeSymbols: {
+                        type: 'boolean',
+                        description: '是否同时返回文档符号摘要',
+                    },
+                },
+                required: [],
+            },
+            userDescription: '获取当前 pLang 文件的诊断信息',
+            tags: ['plang'],
+            icon: '$(beaker)',
+            canBeReferencedInPrompt: true,
+            async invoke(options: any, _token: any): Promise<{ plang_diagnostics: { success: boolean; output: string } }> {
+                const includeSymbols = options?.input?.includeSymbols === true;
+                const editor = vscode.window.activeTextEditor;
+                if (!editor || editor.document.languageId !== LanguageId) {
+                    return {
+                        plang_diagnostics: {
+                            success: false,
+                            output: '当前没有活动的 pLang 文件。',
+                        },
+                    };
+                }
+                const uri = editor.document.uri;
+                const diags = vscode.languages.getDiagnostics(uri);
+                const lines: string[] = [];
+                if (diags.length === 0) {
+                    lines.push('没有诊断错误。');
+                } else {
+                    for (const d of diags) {
+                        const sev = d.severity === vscode.DiagnosticSeverity.Error ? 'error' : d.severity === vscode.DiagnosticSeverity.Warning ? 'warning' : 'info';
+                        const line = d.range.start.line + 1;
+                        lines.push(`[${sev}] 第 ${line} 行: ${d.message}`);
+                    }
+                }
+                if (includeSymbols) {
+                    try {
+                        const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+                            'vscode.executeDocumentSymbolProvider', uri);
+                        if (symbols && symbols.length > 0) {
+                            lines.push('');
+                            lines.push('符号: ' + symbols.map(s => s.name).join(', '));
+                        }
+                    } catch {
+                        // 忽略符号获取失败
+                    }
+                }
+                return {
+                    plang_diagnostics: {
+                        success: true,
+                        output: lines.join('\n'),
+                    },
+                };
+            },
+        });
+        context.subscriptions.push(disposable);
+        logger.debug('language model tool registered: plang_diagnostics');
+    } catch (e) {
+        logger.debug(`failed to register language model tool: ${e}`);
     }
 }

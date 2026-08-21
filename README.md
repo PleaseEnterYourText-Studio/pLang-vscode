@@ -1,78 +1,62 @@
-# C/C++ for Visual Studio Code
+# pLang for Visual Studio Code
 
-#### [Repository](https://github.com/microsoft/vscode-cpptools)&nbsp;&nbsp;|&nbsp;&nbsp;[Issues](https://github.com/microsoft/vscode-cpptools/issues)&nbsp;&nbsp;|&nbsp;&nbsp;[Documentation](https://code.visualstudio.com/docs/languages/cpp)&nbsp;&nbsp;|&nbsp;&nbsp;[Code Samples](https://github.com/microsoft/vscode-cpptools/tree/main/Code%20Samples)
+pLang 语言的 VS Code 扩展 —— 结构参照 Microsoft 的 [vscode-cpptools](https://github.com/microsoft/vscode-cpptools)，提供完整的语言支持、IntelliSense、构建与调试能力。
 
-[![Badge](https://aka.ms/vsls-badge)](https://aka.ms/vsls)
+## 功能
 
-The C/C++ extension adds language support for C/C++ to Visual Studio Code, including [editing (IntelliSense)](https://code.visualstudio.com/docs/cpp/cpp-ide) and [debugging](https://code.visualstudio.com/docs/cpp/cpp-debug) features.
+- **语法高亮**：关键字、类型、字符串、注释、数字、运算符（TextMate 语法 + 语义着色）
+- **IntelliSense**（基于 `lsp-server`）：
+  - 悬停、跳转定义（`F12`）、查找引用（`Shift+F12`）、重命名（`F2`）
+  - 代码补全（含成员补全 `io.`）、文档符号（大纲）、语义着色
+  - 实时诊断：编译错误显示在「问题」面板
+- **构建与运行**：一键生成、运行、生成并调试活动文件（基于 `plc` 编译器）
+- **调试**：基于 LLDB 的 `pdb` 调试器，支持断点、单步、变量、监视、求值，程序输出显示在调试控制台
+- **配置**：`.vscode/plang_properties.json`（JSON Schema 校验 + 可视化编辑 UI）
+- **引用视图**：侧边栏展示查找引用结果
+- **SSH 目标**：在远程主机上构建/运行（可选）
+- **代码片段**：函数、结构体、流程控制等常用模板
+- **入门向导**：欢迎页 Walkthrough 引导配置环境
 
-## Pre-requisites
-C++ is a compiled language meaning your program's source code must be translated (compiled) before it can be run on your computer. VS Code is first and foremost an editor, and relies on command-line tools to do much of the development workflow. The C/C++ extension **does not include a C++ compiler or debugger**. You will need to install these tools or use those already installed on your computer.
- * C++ compiler pre-installed
- * C++ debugger pre-installed
+## 安装
 
-<br/>
+从 VS Code 市场安装，或：
 
-Here is a list of compilers and architectures per platform officially supported by the extension. These are reflected by the available [IntelliSense modes](https://code.visualstudio.com/docs/cpp/configure-intellisense-crosscompilation#_intellisense-mode) from the extension's IntelliSense configuration. Note that support for other compilers may be limited.
+```bash
+npm install
+npm run package    # 生成 plang-vscode-*.vsix
+code --install-extension plang-vscode-1.0.0.vsix
+```
 
-Platform | Compilers | Architectures
-:--- | :--- | :--- 
-Windows | MSVC, Clang, GCC | x64, x86, arm64, arm
-Linux | Clang, GCC | x64, x86, arm64, arm
-macOS | Clang, GCC | x64, x86, arm64
+## 工具链
 
-For more information about installing the required tools or setting up the extension, please follow the tutorials below.
-<br/>
-<br/>
+扩展需要 pLang 工具链（详见 `walkthrough/installcompiler/install-plang-compiler.md`）：
 
-## Overview and tutorials
-* [C/C++ extension overview](https://code.visualstudio.com/docs/languages/cpp)
-* [Introductory Videos](https://code.visualstudio.com/docs/cpp/introvideos-cpp)
+| 组件 | 作用 |
+|------|------|
+| `plc` | pLang 编译器 |
+| `lsp-server` | 语言服务器（LSP over stdio） |
+| `pdb` | 调试器（DAP，基于 LLDB） |
 
-C/C++ extension tutorials per compiler and platform
-* [Microsoft C++ compiler (MSVC) on Windows](https://code.visualstudio.com/docs/cpp/config-msvc)
-* [GCC and Mingw-w64 on Windows](https://code.visualstudio.com/docs/cpp/config-mingw)
-* [GCC on Windows Subsystem for Linux (WSL)](https://code.visualstudio.com/docs/cpp/config-wsl)
-* [GCC on Linux](https://code.visualstudio.com/docs/cpp/config-linux)
-* [Clang on macOS](https://code.visualstudio.com/docs/cpp/config-clang-mac)
+扩展自动探测路径；也可通过设置 `plang.compilerPath` / `plang.lspServerPath` / `plang.debuggerPath` 指定。
 
-## Quick links
-* [Editing features (IntelliSense)](https://code.visualstudio.com/docs/cpp/cpp-ide)
-* [IntelliSense configuration](https://code.visualstudio.com/docs/cpp/customize-default-settings-cpp)
-* [Enhanced colorization](https://code.visualstudio.com/docs/cpp/colorization-cpp)
-* [Debugging](https://code.visualstudio.com/docs/cpp/cpp-debug)
-* [Debug configuration](https://code.visualstudio.com/docs/cpp/launch-json-reference)
-* [Enable logging for IntelliSense or debugging](https://code.visualstudio.com/docs/cpp/enable-logging-cpp)
+## 快速开始
 
-## Questions and feedback
+1. 打开包含 `.plang` 文件的文件夹
+2. 编辑代码，体验 IntelliSense
+3. 点击编辑器右上角 ▶ 运行，或 ▶▶ 生成并调试
 
-**[FAQs](https://code.visualstudio.com/docs/cpp/faq-cpp)**
-<br>
-Check out the FAQs before filing a question.
-<br>
+## 常见命令
 
-**[Provide feedback](https://github.com/microsoft/vscode-cpptools/issues/new/choose)**
-<br>
-File questions, issues, or feature requests for the extension.
-<br>
+| 命令 | 说明 |
+|------|------|
+| pLang: 生成并调试活动文件 | 编译 + 调试当前文件 |
+| pLang: 生成活动文件 | 编译当前文件 |
+| pLang: 运行活动文件 | 编译并运行 |
+| pLang: 编辑配置 (UI) | 可视化编辑 plang_properties.json |
+| pLang: 选择配置 | 切换 IntelliSense 配置 |
+| pLang: 重置 IntelliSense 数据库 | 重启语言服务器 |
+| pLang: 输出诊断信息 | 输出工具链探测结果 |
 
-**[Known issues](https://github.com/Microsoft/vscode-cpptools/issues)**
-<br>
-If someone has already filed an issue that encompasses your feedback, please leave a 👍 or 👎 reaction on the issue to upvote or downvote it to help us prioritize the issue.
-<br>
+## 许可
 
-**[Quick survey](https://aka.ms/vcvscodesurvey)**
-<br>
-Let us know what you think of the extension by taking the quick survey.
-
-## Contribution
-
-Contributions are always welcome. Please see our [contributing guide](CONTRIBUTING.md) for more details.
-
-## Microsoft Open Source Code of Conduct
-
-This project has adopted the [Microsoft Open Source Code of Conduct](https://opensource.microsoft.com/codeofconduct/). For more information see the [Code of Conduct FAQ](https://opensource.microsoft.com/codeofconduct/faq/) or contact opencode@microsoft.com with any additional questions or comments.
-
-## Data and telemetry
-
-This extension collects usage data and sends it to Microsoft to help improve our products and services. Collection of telemetry is controlled via the same setting provided by Visual Studio Code: `"telemetry.enableTelemetry"`. Read our [privacy statement](https://go.microsoft.com/fwlink/?LinkId=521839) to learn more.
+MIT

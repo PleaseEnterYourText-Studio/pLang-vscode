@@ -1,88 +1,95 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
 'use strict';
+
 import * as vscode from 'vscode';
-import { getReferenceTagString, ReferencesResult, ReferenceType } from './references';
-import { ReferencesModel, TreeNode } from './referencesModel';
+import { ReferencesModel } from './referencesModel';
 import { ReferencesTreeDataProvider } from './referencesTreeDataProvider';
+import { getLanguageClient } from './extension';
+import { logger } from '../logger';
+import { Commands, ContextKeys, Views, LanguageId } from '../constants';
+import { toVscodeRange } from './utils';
 
-export class FindAllRefsView {
-    private referencesModel?: ReferencesModel;
-    private referenceViewProvider: ReferencesTreeDataProvider;
+/**
+ * 引用视图 —— 对应 cpptools 的 LanguageServer/referencesView.ts。
+ * 在侧边栏“引用”容器展示最近一次查找引用的结果。
+ */
+export function initializeReferencesView(context: vscode.ExtensionContext): void {
+    const model = new ReferencesModel();
+    const provider = new ReferencesTreeDataProvider(model);
 
-    constructor() {
-        this.referenceViewProvider = new ReferencesTreeDataProvider();
-        vscode.window.createTreeView(
-            'CppReferencesView',
-            { treeDataProvider: this.referenceViewProvider, showCollapseAll: true });
+    const treeView = vscode.window.createTreeView(Views.ReferencesView, { treeDataProvider: provider, showCollapseAll: true });
+    context.subscriptions.push(treeView);
+
+    // 命令
+    context.subscriptions.push(vscode.commands.registerCommand(Commands.ShowReferences, async () => {
+        await showReferences(context, model, provider, treeView, false);
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand(Commands.PeekReferences, async () => {
+        await showReferences(context, model, provider, treeView, true);
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand(Commands.ClearReferences, () => {
+        model.clear();
+        provider.refresh();
+        void vscode.commands.executeCommand('setContext', ContextKeys.HasReferencesResults, false);
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand(Commands.OpenReferencesView, () => {
+        void vscode.commands.executeCommand('workbench.view.extension.references-view');
+    }));
+
+    context.subscriptions.push(treeView.onDidChangeSelection(e => {
+        const node = e.selection[0] as any;
+        if (node?.location) {
+            void vscode.window.showTextDocument(node.location.uri, { selection: node.location.range, preview: true });
+        }
+    }));
+}
+
+async function showReferences(
+    context: vscode.ExtensionContext,
+    model: ReferencesModel,
+    provider: ReferencesTreeDataProvider,
+    treeView: vscode.TreeView<any>,
+    peekOnly: boolean,
+): Promise<void> {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== LanguageId) {
+        void vscode.window.showInformationMessage('请将光标放在 pLang 文件的符号上。');
+        return;
+    }
+    const client = getLanguageClient();
+    if (!client) {
+        void vscode.window.showWarningMessage('语言服务器未运行，无法查找引用。');
+        return;
+    }
+    const position = editor.selection.active;
+    const word = editor.document.getWordRangeAtPosition(position);
+    const symbolName = word ? editor.document.getText(word) : '';
+    if (!symbolName) {
+        void vscode.window.showInformationMessage('请将光标放在符号上。');
+        return;
     }
 
-    show(showView: boolean): void {
-        if (!showView) {
-            this.clearData();
-        }
-        let hasResults: boolean = false;
-        if (this.referencesModel) {
-            hasResults = this.referencesModel.hasResults();
-        }
-        void vscode.commands.executeCommand('setContext', 'cpptools.hasReferencesResults', hasResults);
+    logger.info(`查找引用: ${symbolName}`);
+    let locations: vscode.Location[];
+    try {
+        const result = await client.request<any[]>('textDocument/references', {
+            textDocument: { uri: editor.document.uri.toString() },
+            position: { line: position.line, character: position.character },
+            context: { includeDeclaration: true },
+        });
+        locations = (result ?? []).map(r => new vscode.Location(vscode.Uri.parse(r.uri), toVscodeRange(r.range)));
+    } catch (e) {
+        logger.error(`references request failed: ${e}`);
+        void vscode.window.showErrorMessage(`查找引用失败: ${e}`);
+        return;
     }
 
-    setData(results: ReferencesResult, groupByFile: boolean): void {
-        this.referencesModel = new ReferencesModel(results, results.isCanceled, groupByFile, () => { this.referenceViewProvider.refresh(); });
-        this.referenceViewProvider.setModel(this.referencesModel);
+    if (peekOnly) {
+        void vscode.commands.executeCommand('editor.action.peekLocations', editor.document.uri, position, locations, 'peek');
+        return;
     }
 
-    clearData(): void {
-        this.referencesModel = undefined;
-        this.referenceViewProvider.clear();
-    }
-
-    setGroupBy(groupByFile: boolean): void {
-        if (this.referencesModel) {
-            this.referencesModel.groupByFile = groupByFile;
-            this.referenceViewProvider.refresh();
-        }
-    }
-
-    getResultsAsText(includeConfirmedReferences: boolean): string {
-        let results: string[] = [];
-        const confirmedRefs: string[] = [];
-        const otherRefs: string[] = [];
-        const fileRefs: string[] = [];
-
-        if (!this.referencesModel) {
-            throw new Error("Missing ReferencesModel in getResultsAsText()");
-        }
-        for (const ref of this.referencesModel.getAllReferenceNodes()) {
-            let line: string = "";
-            if (ref.referenceType !== null && ref.referenceType !== undefined) {
-                line = "[" + getReferenceTagString(ref.referenceType, this.referencesModel.isCanceled) + "] ";
-            }
-            line += ref.filename;
-            if (ref.referencePosition !== null && ref.referencePosition !== undefined) {
-                line += ":" + (ref.referencePosition.line + 1) + ":" + (ref.referencePosition.character + 1)
-                    + " " + ref.referenceText;
-            }
-            if (includeConfirmedReferences && ref.referenceType === ReferenceType.Confirmed) {
-                confirmedRefs.push(line);
-            } else {
-                otherRefs.push(line);
-            }
-        }
-
-        // Get files with pending references items (location of reference is pending)
-        const fileReferences: TreeNode[] = this.referencesModel.getAllFilesWithPendingReferenceNodes();
-        for (const fileRef of fileReferences) {
-            const line: string =
-                "[" + getReferenceTagString(ReferenceType.ConfirmationInProgress, this.referencesModel.isCanceled) + "] "
-                    + fileRef.filename;
-            fileRefs.push(line);
-        }
-
-        results = results.concat(confirmedRefs, otherRefs, fileRefs);
-        return results.join('\n');
-    }
+    model.setReferences(symbolName, locations);
+    provider.refresh();
+    void vscode.commands.executeCommand('setContext', ContextKeys.HasReferencesResults, true);
+    void vscode.commands.executeCommand('workbench.view.extension.references-view');
 }

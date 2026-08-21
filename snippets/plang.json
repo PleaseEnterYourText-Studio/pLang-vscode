@@ -1,112 +1,150 @@
 {
-  "Function": {
+  "package": {
+    "prefix": "package",
+    "body": "package ${1:main};",
+    "description": "包声明"
+  },
+  "import": {
+    "prefix": "import",
+    "body": "import ${1:std.io};",
+    "description": "导入其他包"
+  },
+  "using": {
+    "prefix": "using",
+    "body": "using ${2:name} = ${1:type};",
+    "description": "类型别名"
+  },
+  "func": {
     "prefix": "func",
     "body": [
-      "func ${1:name}(val: ${2:int} ${3:arg}) : ${4:int} {",
-      "\t$0",
+      "func ${1:name}(${2}) : ${3:int} {",
+      "\t${4}",
+      "\treturn ${5:0};",
       "}"
     ],
-    "description": "定义函数"
+    "description": "函数定义"
   },
-  "Main": {
+  "funcvoid": {
+    "prefix": "proc",
+    "body": [
+      "func ${1:name}(${2}) {",
+      "\t${3}",
+      "}"
+    ],
+    "description": "无返回值函数定义"
+  },
+  "main": {
     "prefix": "main",
     "body": [
       "func main() : int {",
-      "\t$0",
+      "\t${1}",
       "\treturn 0;",
       "}"
     ],
-    "description": "程序入口 main"
+    "description": "main 函数"
   },
-  "Struct": {
+  "struct": {
     "prefix": "struct",
     "body": [
-      "using ${1:Name} = struct {",
-      "\tpub val: ${2:int} ${3:field};",
-      "\t$0",
-      "};"
+      "struct ${1:Name} {",
+      "\t${2}",
+      "}"
     ],
-    "description": "定义结构体"
+    "description": "结构体定义"
   },
-  "Abstract": {
-    "prefix": "abstract",
+  "impl": {
+    "prefix": "impl",
     "body": [
-      "using ${1:Name} = abstract {",
-      "\tpub func ${2:method}() : ${3:int};",
-      "\t$0",
-      "};"
+      "impl ${1:Name} {",
+      "\t${2}",
+      "}"
     ],
-    "description": "定义抽象接口"
+    "description": "实现块"
   },
-  "Import": {
-    "prefix": "import",
-    "body": [
-      "import std.${1:io};"
-    ],
-    "description": "导入标准库包"
-  },
-  "Package": {
-    "prefix": "package",
-    "body": [
-      "package ${1:demo};"
-    ],
-    "description": "包声明"
-  },
-  "If": {
+  "if": {
     "prefix": "if",
     "body": [
-      "if (${1:condition}) {",
-      "\t$0",
+      "if (${1:cond}) {",
+      "\t${2}",
       "}"
     ],
-    "description": "if 条件"
+    "description": "if 语句"
   },
-  "IfElse": {
+  "ifelse": {
     "prefix": "ifelse",
     "body": [
-      "if (${1:condition}) {",
-      "\t$0",
+      "if (${1:cond}) {",
+      "\t${2}",
       "} else {",
-      "\t",
+      "\t${3}",
       "}"
     ],
-    "description": "if-else"
+    "description": "if-else 语句"
   },
-  "For": {
-    "prefix": "for",
-    "body": [
-      "for (var: int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {",
-      "\t$0",
-      "}"
-    ],
-    "description": "for 循环"
-  },
-  "While": {
+  "while": {
     "prefix": "while",
     "body": [
-      "while (${1:condition}) {",
-      "\t$0",
+      "while (${1:cond}) {",
+      "\t${2}",
       "}"
     ],
     "description": "while 循环"
   },
-  "Switch": {
+  "for": {
+    "prefix": "for",
+    "body": [
+      "for (${1:init}; ${2:cond}; ${3:step}) {",
+      "\t${4}",
+      "}"
+    ],
+    "description": "for 循环"
+  },
+  "switch": {
     "prefix": "switch",
     "body": [
       "switch (${1:expr}) {",
-      "\tcase ${2:1}:",
-      "\t\t$0",
-      "\tdefault:",
-      "\t\t",
+      "case ${2:value}:",
+      "\t${3}",
+      "\tbreak;",
+      "default:",
+      "\t${4}",
       "}"
     ],
-    "description": "switch 分支"
+    "description": "switch 语句"
   },
-  "Print": {
+  "var": {
+    "prefix": "var",
+    "body": "var: ${1:type} ${2:name} = ${3:value};",
+    "description": "可变变量声明"
+  },
+  "val": {
+    "prefix": "val",
+    "body": "val: ${1:type} ${2:name} = ${3:value};",
+    "description": "常量声明"
+  },
+  "move": {
+    "prefix": "move",
+    "body": "var: ${1:type} ${2:name} = move ${3:source};",
+    "description": "移动语义"
+  },
+  "extern": {
+    "prefix": "extern",
+    "body": "extern func ${1:name}(${2}) : ${3:int};",
+    "description": "外部函数声明 (FFI)"
+  },
+  "print": {
+    "prefix": "print",
+    "body": "io.print(${1});",
+    "description": "std.io 输出"
+  },
+  "println": {
     "prefix": "println",
-    "body": [
-      "io.println(${1:\"\"});"
-    ],
-    "description": "标准输出一行"
+    "body": "io.println(${1});",
+    "description": "std.io 输出并换行"
+  },
+  "printInt": {
+    "prefix": "printInt",
+    "body": "io.printInt(${1});",
+    "description": "std.io 输出整数"
   }
 }

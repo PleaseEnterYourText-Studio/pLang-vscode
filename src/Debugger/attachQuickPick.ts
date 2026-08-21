@@ -1,71 +1,32 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
+'use strict';
 
 import * as vscode from 'vscode';
-import * as nls from 'vscode-nls';
-import * as util from '../common';
+import { runProcess } from '../common';
+import { logger } from '../logger';
 
-nls.config({ messageFormat: nls.MessageFormat.bundle, bundleFormat: nls.BundleFormat.standalone })();
-const localize: nls.LocalizeFunc = nls.loadMessageBundle();
-
-class RefreshButton implements vscode.QuickInputButton {
-    get iconPath(): { dark: vscode.Uri; light: vscode.Uri } {
-        const refreshImagePathDark: string = util.getExtensionFilePath("assets/Refresh_inverse.svg");
-        const refreshImagePathLight: string = util.getExtensionFilePath("assets/Refresh.svg");
-
-        return {
-            dark: vscode.Uri.file(refreshImagePathDark),
-            light: vscode.Uri.file(refreshImagePathLight)
-        };
+/**
+ * 进程选择 —— 对应 cpptools 的 Debugger/attachQuickPick.ts。
+ * 通过 ps 列出进程，供 attach 配置的 ${command:plang.pickNativeProcess} 使用。
+ */
+export async function pickProcess(remote: boolean = false): Promise<string | undefined> {
+    if (remote) {
+        void vscode.window.showInformationMessage('远程附加需要先配置 SSH 目标。');
+        return undefined;
     }
-
-    get tooltip(): string {
-        return localize("refresh.process.list.tooltip", "Refresh process list");
+    try {
+        const { stdout } = await runProcess('ps', ['-axo', 'pid=,comm=']);
+        const entries: Array<{ pid: string; name: string }> = [];
+        for (const line of stdout.split('\n')) {
+            const m = /^\s*(\d+)\s+(.+)$/.exec(line);
+            if (m) entries.push({ pid: m[1], name: m[2] });
+        }
+        const pick = await vscode.window.showQuickPick(
+            entries.map(e => ({ label: e.name, description: e.pid, pid: e.pid })),
+            { placeHolder: '选择要附加的进程' },
+        );
+        return pick?.pid;
+    } catch (e) {
+        logger.error(`failed to list processes: ${e}`);
+        return undefined;
     }
-}
-
-export interface AttachItem extends vscode.QuickPickItem {
-    id?: string;
-}
-
-// We should not await on this function.
-export async function showQuickPick(getAttachItems: () => Promise<AttachItem[]>): Promise<string | undefined> {
-    const processEntries: AttachItem[] = await getAttachItems();
-    return new Promise<string | undefined>((resolve, reject) => {
-        const quickPick: vscode.QuickPick<AttachItem> = vscode.window.createQuickPick<AttachItem>();
-        quickPick.title = localize("attach.to.process", "Attach to process");
-        quickPick.canSelectMany = false;
-        quickPick.matchOnDescription = true;
-        quickPick.matchOnDetail = true;
-        quickPick.placeholder = localize("select.process.attach", "Select the process to attach to");
-        quickPick.buttons = [new RefreshButton()];
-        quickPick.items = processEntries;
-        const disposables: vscode.Disposable[] = [];
-
-        quickPick.onDidTriggerButton(async () => { quickPick.items = await getAttachItems(); }, undefined, disposables);
-
-        quickPick.onDidAccept(() => {
-            if (quickPick.selectedItems.length !== 1) {
-                reject(new Error(localize("process.not.selected", "Process not selected.")));
-            }
-
-            const selectedId: string | undefined = quickPick.selectedItems[0].id;
-
-            disposables.forEach(item => item.dispose());
-            quickPick.dispose();
-
-            resolve(selectedId);
-        }, undefined, disposables);
-
-        quickPick.onDidHide(() => {
-            disposables.forEach(item => item.dispose());
-            quickPick.dispose();
-
-            reject(new Error(localize("process.not.selected", "Process not selected.")));
-        }, undefined, disposables);
-
-        quickPick.show();
-    });
 }

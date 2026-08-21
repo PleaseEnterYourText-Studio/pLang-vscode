@@ -1,29 +1,24 @@
 {
-    "compilerOptions": {
-        "module": "commonjs",
-        "target": "ES2022",
-        "outDir": "dist",
-        "lib": [
-            "ES2022",
-            "dom"
-        ],
-        "inlineSourceMap": true,
-        "rootDir": ".",
-        "removeComments": true,
-        "noUnusedLocals": true,
-        "strictNullChecks": true,
-        "strict": true,
-        "forceConsistentCasingInFileNames": true
-    },
-    "include": [
-        "test/**/*.ts",
-        "ui/**/*.ts",
-        "./vscode*.d.ts",
-        "src/types/*.d.ts",
-        "src/**/*.ts"
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "ES2022",
+    "outDir": "out",
+    "lib": [
+      "ES2022"
     ],
-    "exclude": [
-        "node_modules/@types/eslint-scope/node_modules/@types/eslint/index.d.ts",
-        "node_modules/**"
-    ]
+    "sourceMap": true,
+    "rootDir": "src",
+    "strict": true,
+    "noImplicitAny": false,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "node_modules",
+    ".vscode-test"
+  ]
 }

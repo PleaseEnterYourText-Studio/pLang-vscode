@@ -1,50 +1,13 @@
-# ignore vscode settings for extension development
 .vscode/**
-
-# ignore binaries
-obj/**
-
-# ignore tools/tests
-tools/**
-notices/**
+.vscode-test/**
+src/**
+out-test/**
 test/**
-
-# ignore webpack/dev only files
-out/src/**
-out/tools/**
-dist/test/**
-
-# no project scripts
-.scripts/**
-
-# ignore ui ts sources
-ui/*.ts
-
-# ignore Azure-Pipelines files
-jobs/**
-cgmanifest.json
-
-# ignore development files
-eslint.config.js
-.gitattributes
-.gitignore
-gulpfile.js
-localized_string_ids.h
-readme.developer.md
-test.tsconfig.json
-translations_auto_pr.js
-tsconfig.json
-tslint.json
-tscCompileList.txt
-ui.tsconfig.json
-webpack.config.js
-CMakeLists.txt
-debugAdapters/install.lock*
-typings/**
+node_modules/**
 **/*.map
-*.d.ts
-
-# ignore i18n language files
-i18n/**
-
-# keep node_modules (vscode-languageclient runtime dependency)
+**/*.ts
+.gitignore
+tsconfig.json
+test.tsconfig.json
+**/*.log
+*.vsix

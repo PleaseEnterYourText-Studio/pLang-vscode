@@ -1,83 +1,31 @@
-/* --------------------------------------------------------------------------------------------
- * Copyright (c) Microsoft Corporation. All Rights Reserved.
- * See 'LICENSE' in the project root for license information.
- * ------------------------------------------------------------------------------------------ */
 'use strict';
 
-import * as path from 'path';
 import * as vscode from 'vscode';
-import * as util from '../common';
+import { Memento } from 'vscode';
 
-class PersistentStateBase<T> {
-    private key: string;
-    private defaultvalue: T;
-    private state?: vscode.Memento;
-    private curvalue: T;
+/** 持久化状态 —— 对应 cpptools 的 LanguageServer/persistentState.ts */
+export class PersistentState {
+    private static globalState: Memento | undefined;
+    private static workspaceState: Memento | undefined;
 
-    constructor(key: string, defaultValue: T, state?: vscode.Memento) {
-        this.key = key;
-        this.defaultvalue = defaultValue;
-        this.state = state;
-        this.curvalue = defaultValue;
-
-        // Ensure the default is written to the state store.
-        if (this.state && this.state.get<T>(this.key) === undefined) {
-            void this.state.update(this.key, this.defaultvalue);
-        }
+    static init(context: vscode.ExtensionContext): void {
+        PersistentState.globalState = context.globalState;
+        PersistentState.workspaceState = context.workspaceState;
     }
 
-    public get Value(): T {
-        return this.state ? this.state.get<T>(this.key, this.defaultvalue) : this.curvalue;
+    static get<T>(key: string, defaultValue: T): T {
+        return PersistentState.workspaceState?.get<T>(key, defaultValue) ?? defaultValue;
     }
 
-    public set Value(newValue: T) {
-        if (this.state) {
-            void this.state.update(this.key, newValue);
-        }
-        this.curvalue = newValue;
+    static set<T>(key: string, value: T): void {
+        void PersistentState.workspaceState?.update(key, value);
     }
 
-    public get DefaultValue(): T {
-        return this.defaultvalue;
+    static getGlobal<T>(key: string, defaultValue: T): T {
+        return PersistentState.globalState?.get<T>(key, defaultValue) ?? defaultValue;
     }
 
-    public setDefault(): void {
-        if (this.state) {
-            void this.state.update(this.key, this.defaultvalue);
-        }
-        this.curvalue = this.defaultvalue;
-    }
-
-}
-
-// Abstraction for global state that persists across activations but is not present in a settings file
-export class PersistentState<T> extends PersistentStateBase<T> {
-    constructor(key: string, defaultValue: T) {
-        super(key, defaultValue, util.extensionContext ? util.extensionContext.globalState : undefined);
-    }
-}
-
-export class PersistentWorkspaceState<T> extends PersistentStateBase<T> {
-    constructor(key: string, defaultValue: T) {
-        super(key, defaultValue, util.extensionContext ? util.extensionContext.workspaceState : undefined);
-    }
-}
-
-export class PersistentFolderState<T> extends PersistentWorkspaceState<T> {
-    constructor(key: string, defaultValue: T, folder: vscode.WorkspaceFolder) {
-        // Check for the old key. If found, remove it and update the new key with the old value.
-        const old_key: string = key + (folder ? `-${path.basename(folder.uri.fsPath)}` : "-untitled");
-        let old_val: T | undefined;
-        if (util.extensionContext) {
-            old_val = util.extensionContext.workspaceState.get(old_key);
-            if (old_val !== undefined) {
-                void util.extensionContext.workspaceState.update(old_key, undefined);
-            }
-        }
-        const newKey: string = key + (folder ? `-${folder.uri.fsPath}` : "-untitled");
-        super(newKey, defaultValue);
-        if (old_val !== undefined) {
-            this.Value = old_val;
-        }
+    static setGlobal<T>(key: string, value: T): void {
+        void PersistentState.globalState?.update(key, value);
     }
 }

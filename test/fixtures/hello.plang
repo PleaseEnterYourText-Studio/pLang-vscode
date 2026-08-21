@@ -1,0 +1,14 @@
+package main;
+
+import std.io;
+
+func add(var: int a, var: int b) : int {
+    return a + b;
+}
+
+func main() : int {
+    var: int x = add(1, 2);
+    io.printInt(x);
+    io.println("");
+    return 0;
+}
