@@ -20,6 +20,10 @@ export function initializeDebugger(context: vscode.ExtensionContext): void {
     context.subscriptions.push(vscode.debug.onDidStartDebugSession(session => {
         if (session.type === DebugType) {
             void vscode.commands.executeCommand('setContext', ContextKeys.Debugging, true);
+            // 自动聚焦调试控制台（internalConsole 模式的程序输出可见）
+            setTimeout(() => {
+                void vscode.commands.executeCommand('workbench.debug.action.focusRepl');
+            }, 500);
         }
     }));
     context.subscriptions.push(vscode.debug.onDidTerminateDebugSession(session => {
