@@ -1,6 +1,6 @@
 # pLang for Visual Studio Code
 
-pLang 语言的 VS Code 扩展 —— 结构参照 Microsoft 的 [vscode-cpptools](https://github.com/microsoft/vscode-cpptools)，提供完整的语言支持、IntelliSense、构建与调试能力。
+pLang 语言的 VS Code 扩展 —— 提供完整的语言支持、IntelliSense、构建与调试能力。
 
 ## 功能
 
