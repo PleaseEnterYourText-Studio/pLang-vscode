@@ -52,6 +52,36 @@ export function maybeRunSelfTest(context: vscode.ExtensionContext): void {
             write({ phase: 'build', code: buildCode, exists: fs.existsSync(output) });
             if (buildCode !== 0) return;
 
+            // ---- 对比基准：VS Code 内置 node 调试器 ----
+            try {
+                const nodeEvents: string[] = [];
+                const nodeStarted = new Promise<void>(resolve => {
+                    const sub = vscode.debug.onDidStartDebugSession(s => {
+                        nodeEvents.push(`started:${s.type}`);
+                        if (s.type === 'node') { sub.dispose(); resolve(); }
+                    });
+                });
+                const nodeTerm = new Promise<void>(resolve => {
+                    const sub = vscode.debug.onDidTerminateDebugSession(s => {
+                        nodeEvents.push(`terminated:${s.type}`);
+                        if (s.type === 'node') { sub.dispose(); resolve(); }
+                    });
+                });
+                const nodeOk = await vscode.debug.startDebugging(undefined, {
+                    type: 'node',
+                    name: 'node-compare',
+                    request: 'launch',
+                    program: '/tmp/plang-ws/test.js',
+                });
+                await Promise.race([
+                    nodeStarted.then(() => nodeTerm),
+                    sleep(30000).then(() => { nodeEvents.push('TIMEOUT'); }),
+                ]);
+                write({ phase: 'node-compare', nodeOk, nodeEvents });
+            } catch (e) {
+                write({ phase: 'node-compare-error', error: String(e) });
+            }
+
             const sessionEvents: string[] = [];
             const started = new Promise<void>(resolve => {
                 const sub = vscode.debug.onDidStartDebugSession(s => {
@@ -73,6 +103,7 @@ export function maybeRunSelfTest(context: vscode.ExtensionContext): void {
                 program: output,
                 args: [],
                 cwd: vscode.Uri.file(file).fsPath.split('/').slice(0, -1).join('/'),
+                console: process.env.PLANG_SELFTEST_CONSOLE ?? 'internalConsole',
             });
             write({ phase: 'debug-start', ok, sessionEvents });
             await Promise.race([

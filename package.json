@@ -624,8 +624,8 @@
               },
               "externalConsole": {
                 "type": "boolean",
-                "description": "是否使用外部终端（当前仅支持集成终端输出）",
-                "default": false
+                "default": false,
+                "description": "是否在外部终端中运行（true 等价于 console: externalTerminal）"
               },
               "MIMode": {
                 "type": "string",
@@ -634,6 +634,16 @@
                 ],
                 "default": "lldb",
                 "description": "调试后端（pdb 基于 LLDB）"
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "default": "internalConsole",
+                "description": "调试时程序输出的位置：internalConsole=调试控制台（默认），integratedTerminal=VS Code 集成终端，externalTerminal=外部终端"
               }
             }
           },
@@ -664,7 +674,8 @@
               "request": "launch",
               "program": "${workspaceFolder}/a.out",
               "args": [],
-              "cwd": "${workspaceFolder}"
+              "cwd": "${workspaceFolder}",
+              "console": "internalConsole"
             }
           }
         ],
@@ -675,7 +686,8 @@
             "request": "launch",
             "program": "${workspaceFolder}/a.out",
             "args": [],
-            "cwd": "${workspaceFolder}"
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole"
           }
         ]
       }
